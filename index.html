@@ -338,7 +338,7 @@ function attempt(S,R,args){
 }
 /* Les sources limitent une requête à un cercle de 250 milles nautiques.
    Quand la carte montre une zone plus grande, on la couvre avec plusieurs cercles. */
-const MAX_TILES=8,VERSION='3 déc. — maquette 3D et cabine';
+const MAX_TILES=8,VERSION='3 déc. — cabines business et first';
 let nTiles=1,pollTimer=null;
 function circles(){
   const b=map.getBounds(),c=map.getCenter();
@@ -742,7 +742,7 @@ void main(){vec3 p=a_p;vec3 n=a_n;
 varying vec3 v_lp;
 uniform vec3 u_acc;uniform vec3 u_acc2;uniform vec3 u_body;uniform vec3 u_belly;uniform float u_split;uniform vec4 u_top;uniform vec4 u_nose;
 uniform vec3 u_emb;uniform vec3 u_emb2;uniform float u_et;uniform float u_r;uniform float u_sel;
-uniform sampler2D u_tex;uniform vec4 u_cell;uniform vec3 u_tc;uniform float u_ttl;uniform float u_time;uniform float u_shade;uniform float u_tr;uniform float u_cut;uniform vec3 u_cam;uniform vec3 u_seat;uniform float u_head;
+uniform sampler2D u_tex;uniform vec4 u_cell;uniform vec3 u_tc;uniform float u_ttl;uniform float u_time;uniform float u_shade;uniform float u_tr;uniform float u_cut;uniform vec3 u_cam;uniform vec3 u_seat;uniform float u_head;uniform vec3 u_seatB;uniform vec3 u_seatF;uniform vec3 u_hrc;uniform vec3 u_shell;uniform vec3 u_trim;
 void main(){
  if(v_m>1.5){float a=pow(1.-v_k,1.6)*smoothstep(0.,.06,v_k)*.28*u_tr;gl_FragColor=vec4(vec3(.92,.95,1.)*a,a);return;}
  if(v_m>.5){gl_FragColor=vec4(vec3(u_shade),1.);return;}
@@ -757,7 +757,9 @@ void main(){
  if(hull&&v_lp.z>u_cut)discard;
  bool inside=u_cut<9.&&hull&&dot(normalize(v_n),u_cam-v_lp)<0.;
  if(k>15.5){
-  if(k<16.5)b=vec3(.2,.22,.28);else if(k<17.5)b=u_seat;else if(k<18.5){b=vec3(.13,.12,.13);spec=1.;}else if(k<19.5)b=vec3(.8,.8,.82);else b=u_seat*.6;
+  if(k<16.5)b=vec3(.2,.22,.28);else if(k<17.5)b=u_seat;else if(k<18.5){b=u_seatB;spec=.9;}else if(k<19.5)b=vec3(.82,.82,.84);
+  else if(k<20.5)b=vec3(.16,.17,.19);else if(k<21.5){b=vec3(.55,.57,.6);spec=1.2;}else if(k<22.5)b=u_hrc;else if(k<23.5){b=u_shell;spec=.7;}
+  else if(k<24.5){b=u_trim;spec=1.6;}else{b=u_seatF;spec=1.1;}
  }
  else if(inside){b=vec3(.86,.84,.8);spec=.1;}
  else if(k<.5||(k>6.5&&k<7.5)){
@@ -868,39 +870,119 @@ void main(){
     onAdd:(m,g)=>{mapRef=m;try{init(g)}catch(e){failed=true;console.warn('3D',e)}},
     render:(g,matrix)=>{if(failed)return;try{draw(g,matrix)}catch(e){failed=true;console.warn('3D',e);try{mapRef.setPaintProperty('planes','icon-opacity',1)}catch(_){}}}}}
   const order=['heli','light','tprop','biz','jet','wide','quad'];
-  /* ---------- cabine : plancher, sièges, offices, poste de pilotage ---------- */
-  function cabin(kd){
-    const m=mk();
-    const C={jet:{r:.075,y0:.66,y1:-.5,lay:[3,3],bz:3,pitch:.042},wide:{r:.085,y0:.66,y1:-.52,lay:[3,3,3],bz:6,bl:[2,2,2],pitch:.036},
-      quad:{r:.085,y0:.66,y1:-.52,lay:[3,4,3],bz:6,bl:[2,2,2],pitch:.036},biz:{r:.075,y0:.55,y1:-.3,lay:[1,1],bz:0,pitch:.1,club:1},
-      tprop:{r:.07,y0:.62,y1:-.48,lay:[2,2],bz:0,pitch:.05},light:{r:.1,y0:.55,y1:.3,lay:[2],bz:0,pitch:.14,ga:1},heli:{r:.19,y0:.3,y1:-.05,lay:[3],bz:0,pitch:.18,ga:1}}[kd];
-    if(!C)return{mesh:m.done(),seats:0};
-    const r=C.r,fz=-r*.42,hw=Math.sqrt(r*r-fz*fz)*.92,aisle=C.lay.length>1?.026:0;
-    m.slab([[-hw,C.y0+.06],[hw,C.y0+.06],[hw,C.y1-.03],[-hw,C.y1-.03]],(x,y,s)=>[x,y,fz+s*.003],16);
-    let seats=0;
-    const seat=(x,y,w,d,k)=>{const h=w*.75;
-      m.slab([[x-w/2,y-d/2],[x+w/2,y-d/2],[x+w/2,y+d/2],[x-w/2,y+d/2]],(u,v,s)=>[u,v,fz+.016+s*.006],k);
-      m.slab([[x-w/2,0],[x+w/2,0],[x+w/2*.9,1],[x-w/2*.9,1]],(u,t,s)=>[u,y-d/2-t*.008+s*.004,fz+.016+t*Math.max(.042,h*2.2)],k);
-      for(const sd of[-1,1])m.slab([[y-d/2,0],[y+d/2*.6,0],[y+d/2*.6,1],[y-d/2,1]],(v,t,s)=>[x+sd*w/2+s*.002,v,fz+.012+t*.012],k===17?20:k);
-      seats++};
-    /* rangées : blocs séparés par des allées */
-    const row=(y,lay,wSeat,d,k)=>{const n=lay.reduce((a,b)=>a+b,0),gaps=lay.length-1,tot=n*wSeat+gaps*aisle;let x=-tot/2+wSeat/2;
-      lay.forEach((b,i)=>{for(let j=0;j<b;j++){seat(x,y,wSeat*.92,d,k);x+=wSeat}x+=aisle})};
-    const nSeat=C.lay.reduce((a,b)=>a+b,0),ws=(2*hw-(C.lay.length-1)*aisle)/nSeat;
-    let y=C.y0;
-    if(C.club){for(let i=0;i<4;i++){row(y,C.lay,ws,.04,18);y-=i%2?.12:.07}}
-    else{
-      if(C.bz){const bl=C.bl||C.lay,wb=(2*hw-(bl.length-1)*aisle)/bl.reduce((a,b)=>a+b,0);
-        for(let i=0;i<C.bz;i++){row(y,bl,wb,C.pitch*.9,18);y-=C.pitch*1.45}y-=.02}
-      while(y>C.y1){row(y,C.lay,ws,C.pitch*.6,17);y-=C.pitch}
+  /* ---------- cabine : sièges éco détaillés, business (sièges-lits en coque), first (suites fermées) ----------
+     Aménagement typique par compagnie (ce qu'on sait des cabines connues), pas la config exacte de chaque avion.
+     e/b/f : tissu ou cuir éco / business / first, h : têtière, sh : coques et consoles, tr : finitions,
+     eu : rangs de business européenne (siège du milieu bloqué) sur court-courrier, F : first sur long-courrier, door : portes en business */
+  const C3=(e,b,f,h,sh,tr,o={})=>Object.assign({e,b,f,h,sh,tr,eu:3,F:false,door:false},o);
+  const CW=[.92,.92,.9],CREAM=[.9,.87,.8],WOOD=[.55,.38,.24],GOLD=[.85,.68,.32],GREY=[.26,.27,.31];
+  const CABC={
+    SWR:C3([.24,.25,.29],[.18,.18,.2],[.36,.33,.3],CW,CREAM,[.72,.55,.38],{eu:4,F:true}),SWU:null,
+    EDW:C3([.3,.3,.33],[.22,.22,.25],null,[.8,.08,.14],CREAM,[.8,.08,.14]),
+    DLH:C3([.1,.2,.42],[.1,.14,.28],[.24,.2,.18],CW,[.9,.9,.9],GOLD,{eu:5,F:true}),CLH:null,
+    AFR:C3([.12,.2,.45],[.18,.2,.28],[.92,.9,.86],CW,[.95,.95,.95],[.8,.1,.15],{eu:4,F:true}),HOP:null,
+    BAW:C3([.1,.15,.36],[.14,.17,.3],[.2,.22,.36],CW,[.92,.92,.92],[.78,.64,.42],{eu:4,F:true,door:true}),
+    KLM:C3([.1,.32,.62],[.14,.2,.36],null,CW,[.92,.92,.92],[0,.62,.88],{eu:4,door:true}),KLC:null,
+    UAE:C3([.22,.3,.45],[.78,.7,.58],[.86,.8,.7],CW,WOOD,GOLD,{eu:0,F:true,door:false}),
+    QTR:C3([.35,.33,.36],[.4,.38,.42],[.5,.45,.4],CW,[.86,.83,.79],[.45,.08,.2],{eu:0,door:true}),
+    SIA:C3([.32,.26,.36],[.36,.3,.24],[.5,.44,.36],CW,WOOD,GOLD,{eu:0,F:true}),
+    CPA:C3([.15,.35,.36],[.2,.28,.3],[.46,.4,.34],CW,CREAM,[.7,.6,.4],{eu:0,F:true}),
+    ETD:C3([.4,.35,.3],[.45,.38,.3],[.56,.46,.36],CW,WOOD,GOLD,{eu:0,F:true,door:true}),
+    THY:C3([.3,.3,.34],[.36,.26,.2],null,CW,CREAM,[.85,.1,.15],{eu:3}),
+    AUA:C3([.46,.12,.15],[.25,.25,.28],null,CW,CREAM,[.86,.08,.12],{eu:3}),
+    UAL:C3([.15,.2,.36],[.12,.15,.3],null,CW,[.9,.9,.88],[.5,.55,.65],{eu:4}),
+    DAL:C3([.15,.2,.36],[.2,.25,.42],null,CW,[.9,.9,.9],[.75,.1,.15],{eu:4,door:true}),
+    AAL:C3([.2,.22,.3],[.2,.25,.4],[.3,.32,.42],CW,[.9,.9,.9],[.6,.62,.66],{eu:4,F:true}),
+    JAL:C3([.3,.3,.33],[.24,.24,.27],[.2,.2,.22],CW,CREAM,[.85,.1,.1],{eu:0,F:true,door:true}),
+    ANA:C3([.2,.3,.52],[.15,.15,.18],[.15,.15,.18],CW,[.9,.9,.9],[.3,.6,.85],{eu:0,F:true,door:true}),
+    EZY:C3([.4,.4,.43],null,null,[1,.42,0],null,null,{eu:0}),EZS:null,EJU:null,
+    RYR:C3([.1,.2,.5],null,null,[1,.78,0],null,null,{eu:0}),RUK:null,
+    WZZ:C3([.33,.33,.36],null,null,[.78,.1,.5],null,null,{eu:0}),WMT:null,WUK:null,
+    VLG:C3([.3,.3,.33],null,null,[1,.78,0],null,null,{eu:0}),
+    NAX:C3([.3,.3,.33],null,null,[.8,.1,.1],null,null,{eu:0}),NOZ:null,NSZ:null,
+    TRA:C3([.2,.45,.35],null,null,CW,null,null,{eu:0}),TVF:null,PGT:C3([.3,.3,.33],null,null,[1,.78,0],null,null,{eu:0}),
+    SXS:C3([.3,.3,.33],null,null,[1,.55,0],null,null,{eu:0}),JBU:C3([.2,.25,.4],null,null,CW,null,null,{eu:0}),SWA:C3([.2,.25,.45],null,null,CW,null,null,{eu:0}),
+    EWG:C3([.3,.28,.34],[.3,.28,.34],null,[.5,.08,.35],CREAM,[.5,.08,.35],{eu:2})};
+  const ALIAS={SWU:'SWR',CLH:'DLH',HOP:'AFR',KLC:'KLM',EZS:'EZY',EJU:'EZY',RUK:'RYR',WMT:'WZZ',WUK:'WZZ',NOZ:'NAX',NSZ:'NAX',TVF:'TRA'};
+  function cabCfg(code){const c=CABC[ALIAS[code]||code];return c||C3(GREY,[.2,.2,.23],null,CW,[.9,.9,.88],[.6,.62,.66],{eu:0})}
+
+  function cabin(kd,code){
+    const m=mk(),cf=cabCfg(code);
+    const C={jet:{r:.075,y0:.66,y1:-.5,lay:[3,3],pitch:.042},wide:{r:.085,y0:.66,y1:-.52,lay:[3,3,3],pitch:.036},
+      quad:{r:.085,y0:.66,y1:-.52,lay:[3,4,3],pitch:.036},biz:{r:.075,y0:.55,y1:-.3,lay:[1,1],pitch:.1,club:1},
+      tprop:{r:.07,y0:.62,y1:-.48,lay:[2,2],pitch:.05},light:{r:.1,y0:.55,y1:.3,lay:[2],pitch:.14,ga:1},heli:{r:.19,y0:.3,y1:-.05,lay:[3],pitch:.18,ga:1}}[kd];
+    if(!C)return{mesh:m.done(),seats:0,cls:''};
+    const r=C.r,fz=-r*.42,hw=Math.sqrt(r*r-fz*fz)*.92,aisle=C.lay.length>1?.024:0;
+    const box=(x0,x1,y0,y1,z0,z1,k)=>m.slab([[x0,y0],[x1,y0],[x1,y1],[x0,y1]],(u,v,s)=>[u,v,s>0?z1:z0],k);
+    /* dossier incliné : de (yb, zb) vers l'arrière, hauteur h, épaisseur th */
+    const back=(x0,x1,yb,zb,h,lean,th,k)=>m.slab([[x0,0],[x1,0],[x1,1],[x0,1]],(u,t,s)=>[u,yb-t*lean+s*th/2,zb+t*h],k);
+    let nE=0,nB=0,nF=0;
+    box(-hw,hw,C.y1-.03,C.y0+.06,fz-.003,fz,16);                                                   /* moquette */
+    /* siège éco : pieds, assise, accoudoirs, dossier, têtière, écran au dos */
+    function eco(x,y,w,kS,scr){
+      const d=w*1.05,zc=fz+w*.95,bh=w*1.75,lean=w*.28,th=w*.22,yb=y-d/2;
+      for(const sx of[-.32,.32])box(x+sx*w-w*.05,x+sx*w+w*.05,y-d*.3,y+d*.25,fz,zc-w*.2,21);
+      box(x-w*.46,x+w*.46,yb,y+d/2,zc-w*.22,zc,kS);
+      for(const sx of[-.5,.5])box(x+sx*w-w*.05,x+sx*w+w*.05,yb,y+d*.35,zc,zc+w*.42,20);
+      back(x-w*.46,x+w*.46,yb,zc,bh*.78,lean*.78,th,kS);
+      back(x-w*.4,x+w*.4,yb-lean*.78,zc+bh*.78,bh*.24,lean*.22,th*1.15,22);
+      if(scr)back(x-w*.22,x+w*.22,yb-th*.62-lean*.25,zc+bh*.3,bh*.28,lean*.08,.0012,4);
     }
-    if(!C.ga){
-      m.slab([[-hw*.9,C.y0+.06],[hw*.9,C.y0+.06],[hw*.9,C.y0+.11],[-hw*.9,C.y0+.11]],(x,yy,s)=>[x,yy,fz+.03+s*.03],19);   /* office avant */
-      m.slab([[-hw*.9,C.y1-.03],[hw*.9,C.y1-.03],[hw*.9,C.y1-.08],[-hw*.9,C.y1-.08]],(x,yy,s)=>[x,yy,fz+.03+s*.03],19);  /* office arrière */
-      for(const sd of[-1,1])seat(sd*r*.32,.84,r*.3,.03,18);                                                          /* pilotes */
-      m.slab([[-r*.7,.89],[r*.7,.89],[r*.6,.905],[-r*.6,.905]],(x,yy,s)=>[x,yy,fz+.04+s*.012],4);                     /* tableau de bord */
+    /* business : siège-lit dans une coque (console, repose-pieds, écran, porte en option) */
+    function suite(x,y,w,L,side,kS,first){
+      const H=first?w*2.1:(cf.door?w*1.75:w*1.25),zc=fz+w*.45,sw=w*(first?.62:.58),sx=x+side*w*.12;
+      box(x-w/2,x+w/2,y-L/2,y-L/2+w*.08,fz,fz+H,23);                                                /* coque arrière */
+      box(x-w/2,x-w/2+w*.06,y-L/2,y+L/2,fz,fz+H*(first?1:.85),23);box(x+w/2-w*.06,x+w/2,y-L/2,y+L/2*(cf.door||first?.55:-.1),fz,fz+H*(first?1:.85),23);
+      box(x-w/2,x+w/2,y-L/2,y-L/2+w*.03,fz+H,fz+H+w*.03,24);                                         /* finition */
+      const con=side>=0?[x-w/2+w*.06,x-w/2+w*.24]:[x+w/2-w*.24,x+w/2-w*.06];
+      box(con[0],con[1],y-L/2+w*.1,y+L*.2,fz,fz+w*.55,23);box(con[0],con[1],y-L/2+w*.1,y+L*.2,fz+w*.55,fz+w*.58,24);
+      const s0=side>=0?con[1]+w*.03:x-w/2+w*.09,s1=side>=0?x+w/2-w*.09:con[0]-w*.03;
+      box(s0,s1,y-L/2+w*.12,y+L*.08,zc-w*.12,zc,kS);                                                 /* assise longue */
+      back(s0,s1,y-L/2+w*.14,zc,w*1.05,w*.35,w*.16,kS);
+      back(s0+w*.04,s1-w*.04,y-L/2+w*.14-w*.35,zc+w*1.05,w*.25,w*.06,w*.18,22);
+      box(s0+w*.05,s1-w*.05,y+L*.18,y+L/2-w*.04,fz,fz+w*.42,23);box(s0+w*.05,s1-w*.05,y+L*.18,y+L/2-w*.04,fz+w*.42,fz+w*.46,kS); /* repose-pieds */
+      box(s0+w*.08,s1-w*.08,y+L/2-w*.04,y+L/2,fz+w*.46,fz+H*.92,23);                               /* paroi avant */
+      back(s0+w*.12,s1-w*.12,y+L/2-w*.045,fz+H*.45,H*.38,0,.0012,4);                               /* écran */
+      if(first){box(x-w/2,x+w/2,y+L/2-w*.06,y+L/2,fz,fz+H,23);box(s1-w*.02,s1+w*.0,y-L*.1,y+L*.1,fz+w*.6,fz+w*.62,24)}
     }
-    return{mesh:m.done(),seats};
+    const row=(y,lay,ws,fn)=>{const n=lay.reduce((a,b)=>a+b,0),tot=n*ws+(lay.length-1)*aisle;let x=-tot/2+ws/2,i=0;
+      lay.forEach(b=>{for(let j=0;j<b;j++){fn(x,i++,n);x+=ws}x+=aisle})};
+    const bulk=y=>{box(-hw*.95,-aisle/2-.002,y-.004,y,fz,fz+r*.75,19);box(aisle/2+.002,hw*.95,y-.004,y,fz,fz+r*.75,19)};
+    const galley=(y0,y1)=>{box(-hw*.9,-aisle*.6,y0,y1,fz,fz+r*.55,19);box(aisle*.6,hw*.9,y0,y1,fz,fz+r*.55,19)};
+    const nS=C.lay.reduce((a,b)=>a+b,0),ws=(2*hw-(C.lay.length-1)*aisle)/nS;
+    let y=C.y0,cls=[];
+    const wideBody=kd==='wide'||kd==='quad';
+    if(C.club){                                                                                         /* jet privé : fauteuils club en cuir */
+      const w=(2*hw-aisle)/2*.95;
+      for(let i=0;i<4;i++){row(y,[1,1],w*1.05,(x)=>{suite(x,y,w,.08,0,26,false);nF++});y-=.1}
+      cls.push(nF+' fauteuils club');
+    }else if(C.ga){
+      while(y>C.y1-.001){row(y,C.lay,ws,(x)=>{eco(x,y,ws*.9,17,false);nE++});y-=C.pitch}
+    }else{
+      galley(C.y0+.05,C.y0+.1);
+      if(wideBody&&cf.F&&cf.f){                                                                          /* first : suites 1-1-1 */
+        const n=kd==='quad'?3:2,wf=(2*hw-2*aisle)/3*.97,L=.1;y-=.02;
+        for(let i=0;i<n;i++){row(y-L/2,[1,1,1],wf,(x,j)=>{suite(x,y-L/2,wf*.96,L*.95,j===0?-1:j===2?1:0,26,true);nF++});y-=L}
+        bulk(y);y-=.012;cls.push(nF+' First');
+      }
+      if(wideBody&&cf.b){                                                                                /* business 1-2-1 en quinconce */
+        const n=kd==='quad'?9:7,wb=(2*hw-2*aisle)/4*.98,L=.072;
+        for(let i=0;i<n;i++){const st=i%2?1:-1;row(y-L/2,[1,2,1],wb,(x,j)=>{const side=j===0?-1:j===3?1:(j===1?-1:1);
+          suite(x+(j===0||j===3?st*side*wb*.06:0),y-L/2,wb*.95,L*.94,side,18,false);nB++});y-=L}
+        galley(y-.045,y-.005);y-=.06;cls.push(nB+' Business');
+      }else if(!wideBody&&cf.eu&&cf.b&&kd==='jet'){                                                     /* business européenne : siège du milieu bloqué */
+        for(let i=0;i<cf.eu;i++){row(y,C.lay,ws,(x,j)=>{if(j===1||j===4){box(x-ws*.42,x+ws*.42,y-ws*.45,y+ws*.4,fz,fz+ws*.95,23);box(x-ws*.42,x+ws*.42,y-ws*.45,y+ws*.4,fz+ws*.95,fz+ws*.98,24)}
+          else{eco(x,y,ws*.92,18,false);nB++}});y-=C.pitch*1.15}
+        bulk(y+C.pitch*.35);y-=.01;cls.push(nB+' Business');
+      }
+      while(y>C.y1){row(y,C.lay,ws,(x)=>{eco(x,y,ws*.92,17,wideBody||!!cf.b);nE++});y-=C.pitch}
+      galley(C.y1-.075,C.y1-.03);
+      cls.push(nE+' Économie');
+      for(const sd of[-1,1])eco(sd*r*.32,.84,r*.3,26,false);                                              /* pilotes */
+      box(-r*.7,r*.7,.892,.905,fz+.035,fz+.05,4);                                                         /* tableau de bord */
+    }
+    if(!cls.length)cls.push(nE+' sièges');
+    return{mesh:m.done(),seats:nE+nB+nF,cls:cls.reverse().join(' · ')};
   }
 
   /* ---------- maquette 3D d'un avion (plein écran, rotation au doigt) ---------- */
@@ -917,14 +999,14 @@ void main(){
     const mkS=(t,src)=>{const s=g.createShader(t);g.shaderSource(s,src);g.compileShader(s);if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw new Error(g.getShaderInfoLog(s));return s};
     const pr=g.createProgram();g.attachShader(pr,mkS(g.VERTEX_SHADER,VS));g.attachShader(pr,mkS(g.FRAGMENT_SHADER,FS));g.linkProgram(pr);
     const lc={};['a_p','a_n','a_k'].forEach(n=>lc[n]=g.getAttribLocation(pr,n));
-    ['u_mvp','u_rot','u_spin','u_acc','u_acc2','u_body','u_belly','u_split','u_top','u_nose','u_emb','u_emb2','u_et','u_r','u_sel','u_time','u_mode','u_gear','u_tex','u_cell','u_tc','u_ttl','u_cut','u_cam','u_seat','u_head'].forEach(n=>lc[n]=g.getUniformLocation(pr,n));
+    ['u_mvp','u_rot','u_spin','u_acc','u_acc2','u_body','u_belly','u_split','u_top','u_nose','u_emb','u_emb2','u_et','u_r','u_sel','u_time','u_mode','u_gear','u_tex','u_cell','u_tc','u_ttl','u_cut','u_cam','u_seat','u_head','u_seatB','u_seatF','u_hrc','u_shell','u_trim'].forEach(n=>lc[n]=g.getUniformLocation(pr,n));
     const up=mesh=>{const b={count:mesh.count};for(const a of['p','n','k']){b[a]=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,b[a]);g.bufferData(g.ARRAY_BUFFER,mesh[a],g.STATIC_DRAW)}return b};
-    const [kd]=kind(p),ext=up(MESHES[kd]()),cab=cabin(kd),inn=up(cab.mesh);
+    const [kd]=kind(p),cs=(p.cs||'').toUpperCase(),code=/^[A-Z]{3}\d/.test(cs)?cs.slice(0,3):'',cf=cabCfg(code),ext=up(MESHES[kd]()),cab=cabin(kd,code),inn=up(cab.mesh);
     let tex=null;try{tex=g.createTexture();g.bindTexture(g.TEXTURE_2D,tex);g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL,false);g.texImage2D(g.TEXTURE_2D,0,g.RGBA,g.RGBA,g.UNSIGNED_BYTE,buildAtlas());g.generateMipmap(g.TEXTURE_2D);
       g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE)}catch(e){tex=null}
-    const lum=c=>.3*c[0]+.59*c[1]+.11*c[2],seatC=lum(liv.f)>.75||lum(liv.f)<.08?[.12,.2,.4]:liv.f.map(c=>c*.7+.04);
+    const lum=c=>.3*c[0]+.59*c[1]+.11*c[2],seatC=cf.e||(lum(liv.f)>.75||lum(liv.f)<.08?[.12,.2,.4]:liv.f.map(c=>c*.7+.04)),seatB=cf.b||[.16,.16,.18],seatF=kd==='biz'?[.82,.76,.66]:(cf.f||seatB),hrc=cf.h||[.92,.92,.9],shell=kd==='biz'?[.5,.34,.22]:(cf.sh||[.9,.9,.88]),trim=cf.tr||[.6,.62,.66];
     const R={jet:.075,wide:.085,quad:.085,biz:.075,tprop:.07,light:.1,heli:.19}[kd]||.08;
-    const st={yaw:2.4,pit:.32,dist:2.6,cut:false,gear:true,auto:true,ptr:new Map(),pinch:0,raf:0,g,cv};
+    const st={ty:.15,yaw:2.4,pit:.32,dist:2.6,cut:false,gear:true,auto:true,ptr:new Map(),pinch:0,raf:0,g,cv};
     V=st;
     const bindB=b=>{[['p',3],['n',3],['k',1]].forEach(([a,n])=>{const l=lc['a_'+a];g.bindBuffer(g.ARRAY_BUFFER,b[a]);g.enableVertexAttribArray(l);g.vertexAttribPointer(l,n,g.FLOAT,false,0,0)})};
     const frame=()=>{
@@ -932,7 +1014,7 @@ void main(){
       const dpr=Math.min(2,window.devicePixelRatio||1),w=Math.round(cv.clientWidth*dpr),h=Math.round(cv.clientHeight*dpr);
       if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
       if(st.auto)st.yaw+=.003;
-      const tgt=st.cut?[0,.15,-R*.3]:[0,0,0],cp=Math.cos(st.pit);
+      const tgt=st.cut?[0,st.ty,-R*.3]:[0,0,0],cp=Math.cos(st.pit);
       const eye=[tgt[0]+st.dist*cp*Math.sin(st.yaw),tgt[1]+st.dist*cp*Math.cos(st.yaw),tgt[2]+st.dist*Math.sin(st.pit)];
       const M=mul(persp(.62,w/h,.02,60),look(eye,tgt));
       g.viewport(0,0,w,h);g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT|g.DEPTH_BUFFER_BIT);
@@ -940,7 +1022,7 @@ void main(){
       const t=performance.now()/1000;
       g.uniformMatrix4fv(lc.u_mvp,false,new Float32Array(M));g.uniformMatrix3fv(lc.u_rot,false,new Float32Array([1,0,0,0,1,0,0,0,1]));
       g.uniform1f(lc.u_spin,(t*14)%(Math.PI*2));g.uniform1f(lc.u_time,t);g.uniform1f(lc.u_mode,0);g.uniform1f(lc.u_sel,0);g.uniform1f(lc.u_r,R);
-      g.uniform1f(lc.u_gear,st.gear?1:0);g.uniform1f(lc.u_cut,st.cut?R*.42:99);g.uniform3fv(lc.u_cam,eye);g.uniform1f(lc.u_head,1);g.uniform3fv(lc.u_seat,seatC);
+      g.uniform1f(lc.u_gear,st.gear?1:0);g.uniform1f(lc.u_cut,st.cut?R*.42:99);g.uniform3fv(lc.u_cam,eye);g.uniform1f(lc.u_head,1);g.uniform3fv(lc.u_seat,seatC);g.uniform3fv(lc.u_seatB,seatB);g.uniform3fv(lc.u_seatF,seatF);g.uniform3fv(lc.u_hrc,hrc);g.uniform3fv(lc.u_shell,shell);g.uniform3fv(lc.u_trim,trim);
       const v=liv;g.uniform3fv(lc.u_acc,v.f);g.uniform3fv(lc.u_acc2,v.e);g.uniform3fv(lc.u_body,v.b);g.uniform3fv(lc.u_belly,v.l);g.uniform1f(lc.u_split,v.s);
       g.uniform4fv(lc.u_top,v.u||[0,0,0,-9]);g.uniform4fv(lc.u_nose,v.n?[...v.n,1]:[0,0,0,0]);g.uniform3fv(lc.u_emb,v.m);g.uniform3fv(lc.u_emb2,v.m2);g.uniform1f(lc.u_et,v.t);
       const tt=tex&&v.tt&&CELLS[v.tt];g.uniform1f(lc.u_ttl,tt?1:0);if(tt){g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,tex);g.uniform1i(lc.u_tex,0);g.uniform4fv(lc.u_cell,tt);g.uniform3fv(lc.u_tc,TTL[v.tt][1])}
@@ -958,10 +1040,11 @@ void main(){
     cv.addEventListener('pointerdown',pd);cv.addEventListener('pointermove',pm);cv.addEventListener('pointerup',pu);cv.addEventListener('pointercancel',pu);cv.addEventListener('wheel',wh,{passive:false});
     st.off=()=>{cv.removeEventListener('pointerdown',pd);cv.removeEventListener('pointermove',pm);cv.removeEventListener('pointerup',pu);cv.removeEventListener('pointercancel',pu);cv.removeEventListener('wheel',wh)};
     st.raf=requestAnimationFrame(frame);
-    if(onInfo)onInfo({seats:cab.seats,kind:kd});
+    if(onInfo)onInfo({seats:cab.seats,cls:cab.cls,kind:kd});
     return{
       setCut:on=>{st.cut=on;st.auto=false;if(on){st.pit=Math.max(st.pit,.9);st.dist=Math.min(st.dist,1.35)}},
       setGear:on=>{st.gear=on},
+      cam:(yaw,pit,dist,ty)=>{Object.assign(st,{yaw,pit,dist,ty,auto:false})},
       reset:()=>{st.yaw=2.4;st.pit=.32;st.dist=2.6;st.auto=true;st.cut=false},
       frame
     };
@@ -1341,7 +1424,7 @@ function openModel(p,op,type,reg){
   const set=(id,on)=>$(id).classList.toggle('on',on);
   try{
     mdl=P3D.openViewer($('#vcv'),p,P3D.livery(p,altRGB(p)),i=>{
-      if(i.seats)$('#vs').textContent=reg+' · cabine type ≈ '+i.seats+' sièges (aménagement typique, pas forcément celui de cet avion)'});
+      if(i.seats)$('#vs').textContent=reg+' · cabine type : '+i.cls+' (aménagement typique de la compagnie, pas forcément celui de cet avion)'});
   }catch(e){$('#vs').textContent='La 3D ne marche pas sur cet appareil : '+e.message;return}
   set('#vExt',true);set('#vCab',false);set('#vGear',true);
   $('#vExt').onclick=()=>{mdl.setCut(false);set('#vExt',true);set('#vCab',false)};
