@@ -7,6 +7,7 @@ Nolan l'utilise sur iPad, ajouté à l'écran d'accueil. Interface en français,
 - Tout tient dans `index.html` (HTML + CSS + JS, pas de build). Carte : MapLibre GL 4.7.1 (jsDelivr), fond CARTO dark-matter, relief AWS terrarium.
 - Publié par GitHub Pages depuis `main` / racine. Un push sur `main` = en ligne en ~1 min.
 - Pas de service worker (évite les vieilles versions en cache).
+- Vue 3D (bouton 3D) : vrais modèles 3D d'avions dessinés en WebGL pur dans une couche personnalisée MapLibre (`P3D` dans `index.html`, aucune dépendance). 4 modèles générés par le code : biréacteur, quadriréacteur, avion léger à hélice, hélicoptère (rotor qui tourne), choisis selon le type OACI / la catégorie ADS-B. Dérive à la couleur d'altitude, tangage selon la vitesse verticale, altitude × 1,25 comme le relief. Clic en 3D = avion le plus proche à l'écran. Si WebGL échoue, retour aux icônes.
 
 ## Données
 - Les API d'avions refusent les appels directs depuis le navigateur (CORS). On passe par le relais Cloudflare de Nolan :
