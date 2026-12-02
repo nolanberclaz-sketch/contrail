@@ -338,7 +338,7 @@ function attempt(S,R,args){
 }
 /* Les sources limitent une requête à un cercle de 250 milles nautiques.
    Quand la carte montre une zone plus grande, on la couvre avec plusieurs cercles. */
-const MAX_TILES=8,VERSION='3 déc. — cabines business et first';
+const MAX_TILES=40,VERSION='3 déc. — train animé, Amérique';
 let nTiles=1,pollTimer=null;
 function circles(){
   const b=map.getBounds(),c=map.getCenter();
@@ -353,12 +353,12 @@ function circles(){
 }
 /* Balayage zone par zone : une seule requête à la fois (adsb.lol bloque les rafales).
    La zone centrale est rafraîchie une fois sur deux, les autres à tour de rôle. */
-let tileIdx=0,fails=0;
+let tileIdx=0,fails=0,keepMs=45000;
 async function poll(){
   if(busy||document.hidden)return;busy=true;
   const b=map.getBounds(),bb=[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].map(v=>v.toFixed(3));
   const cs=circles(),argsOf=([la,lo,r])=>[la.toFixed(4),lo.toFixed(4),r,bb];
-  nTiles=cs.length;
+  nTiles=cs.length;keepMs=Math.max(45000,2*(nTiles-1)*1900*1.35);
   tileIdx++;
   const tile=(nTiles>1&&tileIdx%2===0)?cs[1+((tileIdx/2-1)%(nTiles-1))]:cs[0];
   diag=[];
@@ -405,7 +405,7 @@ function ingest(list){
   for(const p of list){
     const old=planes.get(p.hex);
     if(old){
-      if(!p.reg)p.reg=old.reg;if(!p.type)p.type=old.type;if(!p.desc)p.desc=old.desc;if(!p.op)p.op=old.op;if(!p.cat)p.cat=old.cat;
+      if(!p.reg)p.reg=old.reg;if(!p.type)p.type=old.type;if(!p.desc)p.desc=old.desc;if(!p.op)p.op=old.op;if(!p.cat)p.cat=old.cat;p.gearT=old.gearT;p.gearTs=old.gearTs;
       /* glissement doux : l'avion part de là où il était affiché au lieu de sauter */
       if(old.clon!=null){
         p.eo=null;const [nx,ny]=pos(p,now),dx=old.clon-nx,dy=old.clat-ny;
@@ -417,7 +417,7 @@ function ingest(list){
     planes.set(p.hex,p);seen.add(p.hex);
   }
   for(const p of list)p.seen=now;
-  for(const [k,p] of planes)if(now-(p.seen||0)>45000&&k!==sel)planes.delete(k);
+  for(const [k,p] of planes)if(now-(p.seen||0)>keepMs&&k!==sel)planes.delete(k);
   $('#count').textContent=fmt(planes.size);
   if(sel&&planes.has(sel)){const p=planes.get(sel),l=trail[trail.length-1];if(!l||l[0]!==p.lon||l[1]!==p.lat)trail.push([p.lon,p.lat])}
   const em=[...planes.values()].filter(p=>EMERG[p.sq]);
@@ -443,7 +443,7 @@ const BLEND=2000;
 function pos(p,now){
   let x=p.lon,y=p.lat;
   if(!p.ground&&p.gs){
-    const dt=Math.min(45,Math.max(0,(now-p.t0)/1000)),d=p.gs*dt/3600/60,a=p.trk*R;
+    const dt=Math.min(keepMs/1000,Math.max(0,(now-p.t0)/1000)),d=p.gs*dt/3600/60,a=p.trk*R;
     x+=d*Math.sin(a)/Math.cos(p.lat*R);y+=d*Math.cos(a);
   }
   if(p.eo){const k=1-(now-p.et)/BLEND;if(k>0){const e=k*k*(3-2*k);x+=p.eo[0]*e;y+=p.eo[1]*e}else p.eo=null}
@@ -727,10 +727,10 @@ const P3D=(()=>{
     return TTL[code]?Object.assign({},v,{tt:code}):v;
   }
   const VS=`attribute vec3 a_p;attribute vec3 a_n;attribute float a_k;
-uniform mat4 u_mvp;uniform mat3 u_rot;uniform float u_spin;uniform float u_mode;uniform float u_gear;
+uniform mat4 u_mvp;uniform mat3 u_rot;uniform float u_spin;uniform float u_mode;uniform float u_gear;uniform mediump float u_r;
 varying vec3 v_n;varying float v_k;varying float v_m;varying vec3 v_lp;
 void main(){vec3 p=a_p;vec3 n=a_n;
- if(a_k>14.5&&a_k<15.5&&u_gear<.5)p=vec3(0.);
+ if(a_k>14.5&&a_k<15.5){float g=smoothstep(0.,1.,u_gear),gz=-u_r*.6;p.z=gz+(p.z-gz)*g;p.x*=.35+.65*g;p.y+=(1.-g)*.02*sign(p.y-.3);if(u_gear<.01)p=vec3(0.);}
  if(u_mode<.5){
   if(a_k>4.5&&a_k<5.5){float c=cos(u_spin),s=sin(u_spin);vec2 q=vec2(p.x,p.y-.01);p.xy=vec2(c*q.x-s*q.y,s*q.x+c*q.y)+vec2(0.,.01);n.xy=vec2(c*n.x-s*n.y,s*n.x+c*n.y);}
   if(a_k>5.5&&a_k<6.5){float c=cos(u_spin*2.3),s=sin(u_spin*2.3);float cx=p.x>.05?.3:(p.x<-.05?-.3:0.);float cz=abs(cx)>0.?.0364:0.;
@@ -835,7 +835,7 @@ void main(){
     const shd=list.filter(it=>it.gz!=null);
     if(shd.length&&minEq){
       gl.enable(gl.BLEND);gl.blendEquation(minEq);gl.depthMask(false);gl.uniform1f(loc.u_mode,1);
-      each(shd,(it,n)=>{gl.uniform1f(loc.u_gear,it.gear?1:0);const M=model(it,it.gz);gl.uniformMatrix4fv(loc.u_mvp,false,F(mul(matrix,M.m)));gl.uniformMatrix3fv(loc.u_rot,false,F(M.rot));gl.uniform1f(loc.u_shade,it.shade);gl.drawArrays(gl.TRIANGLES,0,n)});
+      each(shd,(it,n)=>{gl.uniform1f(loc.u_gear,it.gear);if(loc.u_r)gl.uniform1f(loc.u_r,RAD[it.kind]||.08);const M=model(it,it.gz);gl.uniformMatrix4fv(loc.u_mvp,false,F(mul(matrix,M.m)));gl.uniformMatrix3fv(loc.u_rot,false,F(M.rot));gl.uniform1f(loc.u_shade,it.shade);gl.drawArrays(gl.TRIANGLES,0,n)});
       gl.blendEquation(gl.FUNC_ADD);gl.disable(gl.BLEND);gl.uniform1f(loc.u_gear,0);
     }
     /* 2. avions */
@@ -844,7 +844,7 @@ void main(){
       const M=model(it);it.mvp=mul(matrix,M.m);
       gl.uniformMatrix4fv(loc.u_mvp,false,F(it.mvp));gl.uniformMatrix3fv(loc.u_rot,false,F(M.rot));
       const v=it.liv;gl.uniform3fv(loc.u_acc,v.f);gl.uniform3fv(loc.u_acc2,v.e);gl.uniform3fv(loc.u_body,v.b);gl.uniform3fv(loc.u_belly,v.l);gl.uniform1f(loc.u_split,v.s);
-      gl.uniform4fv(loc.u_top,v.u||[0,0,0,-9]);gl.uniform4fv(loc.u_nose,v.n?[...v.n,1]:[0,0,0,0]);gl.uniform3fv(loc.u_emb,v.m);gl.uniform3fv(loc.u_emb2,v.m2);gl.uniform1f(loc.u_et,v.t);gl.uniform1f(loc.u_gear,it.gear?1:0);
+      gl.uniform4fv(loc.u_top,v.u||[0,0,0,-9]);gl.uniform4fv(loc.u_nose,v.n?[...v.n,1]:[0,0,0,0]);gl.uniform3fv(loc.u_emb,v.m);gl.uniform3fv(loc.u_emb2,v.m2);gl.uniform1f(loc.u_et,v.t);gl.uniform1f(loc.u_gear,it.gear);
       const tt=atlas&&v.tt&&CELLS[v.tt];gl.uniform1f(loc.u_ttl,tt?1:0);if(tt){gl.uniform4fv(loc.u_cell,tt);gl.uniform3fv(loc.u_tc,TTL[v.tt][1])}
       gl.uniform1f(loc.u_sel,it.sel?1:0);gl.uniform1f(loc.u_time,t+it.ph);
       gl.drawArrays(gl.TRIANGLES,0,n)});
@@ -1006,7 +1006,7 @@ void main(){
       g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.LINEAR_MIPMAP_LINEAR);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_S,g.CLAMP_TO_EDGE);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_WRAP_T,g.CLAMP_TO_EDGE)}catch(e){tex=null}
     const lum=c=>.3*c[0]+.59*c[1]+.11*c[2],seatC=cf.e||(lum(liv.f)>.75||lum(liv.f)<.08?[.12,.2,.4]:liv.f.map(c=>c*.7+.04)),seatB=cf.b||[.16,.16,.18],seatF=kd==='biz'?[.82,.76,.66]:(cf.f||seatB),hrc=cf.h||[.92,.92,.9],shell=kd==='biz'?[.5,.34,.22]:(cf.sh||[.9,.9,.88]),trim=cf.tr||[.6,.62,.66];
     const R={jet:.075,wide:.085,quad:.085,biz:.075,tprop:.07,light:.1,heli:.19}[kd]||.08;
-    const st={ty:.15,yaw:2.4,pit:.32,dist:2.6,cut:false,gear:true,auto:true,ptr:new Map(),pinch:0,raf:0,g,cv};
+    const st={gT:1,ty:.15,yaw:2.4,pit:.32,dist:2.6,cut:false,gear:true,auto:true,ptr:new Map(),pinch:0,raf:0,g,cv};
     V=st;
     const bindB=b=>{[['p',3],['n',3],['k',1]].forEach(([a,n])=>{const l=lc['a_'+a];g.bindBuffer(g.ARRAY_BUFFER,b[a]);g.enableVertexAttribArray(l);g.vertexAttribPointer(l,n,g.FLOAT,false,0,0)})};
     const frame=()=>{
@@ -1022,7 +1022,7 @@ void main(){
       const t=performance.now()/1000;
       g.uniformMatrix4fv(lc.u_mvp,false,new Float32Array(M));g.uniformMatrix3fv(lc.u_rot,false,new Float32Array([1,0,0,0,1,0,0,0,1]));
       g.uniform1f(lc.u_spin,(t*14)%(Math.PI*2));g.uniform1f(lc.u_time,t);g.uniform1f(lc.u_mode,0);g.uniform1f(lc.u_sel,0);g.uniform1f(lc.u_r,R);
-      g.uniform1f(lc.u_gear,st.gear?1:0);g.uniform1f(lc.u_cut,st.cut?R*.42:99);g.uniform3fv(lc.u_cam,eye);g.uniform1f(lc.u_head,1);g.uniform3fv(lc.u_seat,seatC);g.uniform3fv(lc.u_seatB,seatB);g.uniform3fv(lc.u_seatF,seatF);g.uniform3fv(lc.u_hrc,hrc);g.uniform3fv(lc.u_shell,shell);g.uniform3fv(lc.u_trim,trim);
+      st.gT+=((st.gear?1:0)-st.gT)>0?Math.min(.012,1-st.gT):-Math.min(.012,st.gT);g.uniform1f(lc.u_gear,st.gT);g.uniform1f(lc.u_cut,st.cut?R*.42:99);g.uniform3fv(lc.u_cam,eye);g.uniform1f(lc.u_head,1);g.uniform3fv(lc.u_seat,seatC);g.uniform3fv(lc.u_seatB,seatB);g.uniform3fv(lc.u_seatF,seatF);g.uniform3fv(lc.u_hrc,hrc);g.uniform3fv(lc.u_shell,shell);g.uniform3fv(lc.u_trim,trim);
       const v=liv;g.uniform3fv(lc.u_acc,v.f);g.uniform3fv(lc.u_acc2,v.e);g.uniform3fv(lc.u_body,v.b);g.uniform3fv(lc.u_belly,v.l);g.uniform1f(lc.u_split,v.s);
       g.uniform4fv(lc.u_top,v.u||[0,0,0,-9]);g.uniform4fv(lc.u_nose,v.n?[...v.n,1]:[0,0,0,0]);g.uniform3fv(lc.u_emb,v.m);g.uniform3fv(lc.u_emb2,v.m2);g.uniform1f(lc.u_et,v.t);
       const tt=tex&&v.tt&&CELLS[v.tt];g.uniform1f(lc.u_ttl,tt?1:0);if(tt){g.activeTexture(g.TEXTURE0);g.bindTexture(g.TEXTURE_2D,tex);g.uniform1i(lc.u_tex,0);g.uniform4fv(lc.u_cell,tt);g.uniform3fv(lc.u_tc,TTL[v.tt][1])}
@@ -1061,6 +1061,20 @@ function altRGB(p){
   return c0.map((c,k)=>(c+(c1[k]-c)*t)/255);
 }
 const EXAG=1.25;
+/* train d'atterrissage : sorti au sol et en finale, rentré dès que l'avion monte ; sortie/rentrée animée en ~7 s */
+function gearTarget(p,agl){
+  if(p.ground)return 1;
+  const vs=p.vs||0;
+  if(vs>400)return agl<12?1:0;                      /* décollage : rentré dès qu'il monte franchement */
+  return agl<850&&(p.gs||0)<210?1:0;                 /* approche : sorti sous ~2 800 ft */
+}
+function gearAnim(p,now,agl){
+  const t=gearTarget(p,agl);
+  if(p.gearT==null){p.gearT=t;p.gearTs=now;return t}
+  const dt=Math.min(1,(now-(p.gearTs||now))/1000);p.gearTs=now;
+  p.gearT=t>p.gearT?Math.min(t,p.gearT+dt/7):Math.max(t,p.gearT-dt/6);
+  return p.gearT;
+}
 
 function tick(){
   if(!map.getSource('pts'))return;
@@ -1085,7 +1099,7 @@ function tick(){
       let ph=0;for(let i=0;i<p.hex.length;i++)ph=(ph*31+p.hex.charCodeAt(i))%997;
       p3.push({hex:p.hex,kind:k,x:mc.x,y:mc.y,z:mc.z,s:S*sc*u,h:hd*R,p:pitch,liv:P3D.livery(p,altRGB(p)),sel:p.hex===sel,ph:ph/97,
         tr:!p.ground&&alt>26000&&(p.gs||0)>250?Math.min(1,(alt-26000)/4000):0,
-        gear:p.ground||(agl<900&&(p.vs||0)<300)||(alt<3500&&(p.gs||0)<190),
+        gear:gearAnim(p,now,ge==null?alt*.3048:agl),
         gz:agl<2500?(ge+1)*u:null,shade:Math.min(.05,Math.max(0,agl/2500*.05))});
     }catch(e){}
   }
