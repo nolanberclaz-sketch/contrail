@@ -251,7 +251,7 @@ try{const v=JSON.parse(localStorage.getItem('contrail.route'));if(v&&v.src)route
 function distNm(a,b){const R=3440,r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lng-a.lng)*r;const h=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
 
 function attempt(S,R,args){
-  return getJSON(R.w(S.url(...args)),R.name.startsWith('relais')?20000:9000).then(j=>({list:S.parse(j),S,R})).catch(e=>{diag.push(`${S.name} · ${R.name} : ${e.message||e}`);throw e});
+  return getJSON(R.w(S.url(...args)),R.name==='direct'?9000:20000).then(j=>({list:S.parse(j),S,R})).catch(e=>{diag.push(`${S.name} · ${R.name} : ${e.message||e}`);throw e});
 }
 async function poll(){
   if(busy||document.hidden)return;busy=true;
@@ -264,7 +264,7 @@ async function poll(){
   const S0=SOURCES.find(s=>s.name===route.src),R0=RELAYS.find(x=>x.name===route.relay);
   if(S0&&R0)try{got=await attempt(S0,R0,args)}catch(e){}
   const D=RELAYS.findIndex(x=>x.name==='direct');
-  if(!got&&D>0)try{got=await Promise.any(SOURCES.slice(0,3).map(S=>attempt(S,RELAYS[0],args)))}catch(e){}
+  if(!got&&D>0)try{got=await attempt(SOURCES[0],RELAYS[0],args)}catch(e){}   // adsb.lol via ton relais : la combinaison qui marche
   if(!got)try{got=await Promise.any(SOURCES.map(S=>attempt(S,RELAYS[D],args)))}catch(e){}
   if(!got)try{got=await Promise.any(RELAYS.slice(D+1).flatMap(R=>SOURCES.slice(0,2).map(S=>attempt(S,R,args))))}catch(e){}
   if(got){
