@@ -44,7 +44,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 #alerts button{background:var(--red);border:0;border-radius:999px;padding:8px 14px;font-weight:600;font-size:13px;color:#fff;box-shadow:0 6px 24px rgba(255,77,66,.5);animation:pulse 1.6s infinite}
 @keyframes pulse{50%{box-shadow:0 6px 34px rgba(255,77,66,.9)}}
 /* panneau avion */
-#panel{position:fixed;z-index:6;top:calc(env(safe-area-inset-top) + 70px);left:max(12px,env(safe-area-inset-left));width:360px;max-height:calc(100% - 100px - env(safe-area-inset-top));overflow:auto;padding:18px;display:none;transform:translateX(-10px);opacity:0;transition:.25s}
+#panel{position:fixed;z-index:6;top:calc(env(safe-area-inset-top) + 70px);left:max(12px,env(safe-area-inset-left));width:390px;max-height:calc(100% - 100px - env(safe-area-inset-top));overflow:auto;padding:18px;display:none;transform:translateX(-10px);opacity:0;transition:.25s}
 #panel.on{display:block;transform:none;opacity:1}
 .ph{display:flex;align-items:flex-start;gap:10px}
 .ph h2{margin:0;font-size:28px;line-height:1.05;letter-spacing:-.02em}
@@ -76,6 +76,45 @@ button{font:inherit;color:inherit;cursor:pointer}
 .acts button.on{background:var(--acc);color:#04121a;border-color:var(--acc)}
 .acts svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2}
 .sq7{color:var(--red)!important}
+/* fiche pro */
+.ph .tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:rgba(63,208,255,.15);color:var(--acc);white-space:nowrap}
+.badge.g{background:rgba(255,255,255,.08);color:var(--ink)}
+.badge.r{background:rgba(255,77,66,.2);color:#ff8a80}
+.badge.live{background:rgba(74,222,128,.16);color:#4ade80}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;margin-top:14px;border-radius:12px;background:rgba(255,255,255,.05);position:sticky;top:-18px;z-index:2;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.tabs button{height:38px;border:0;border-radius:9px;background:none;color:var(--mute);font-weight:600;font-size:13.5px;transition:background .2s,color .2s}
+.tabs button.on{background:rgba(255,255,255,.13);color:var(--ink)}
+.body{animation:fade .25s}
+@keyframes fade{from{opacity:.3;transform:translateY(4px)}}
+.route small{display:block;color:var(--acc);font-size:12px;margin-top:2px;min-height:1em}
+.stats .st div{font-size:22px}
+.sec{margin-top:12px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--line);overflow:hidden}
+.sec h4{margin:0;padding:12px 14px 8px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);font-weight:600}
+.row{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 14px;border-top:1px solid var(--line);font-size:14px}
+.row span{color:var(--mute);flex:none}
+.row b{font-weight:600;text-align:right;overflow-wrap:anywhere}
+.row b.acc{color:var(--acc)}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.tl{padding:12px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.tl small{color:var(--mute);font-size:12px}
+.tl div{font-size:20px;font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl span{display:block;font-size:11.5px;color:var(--mute)}
+.sk{display:inline-block;width:70px;height:13px;border-radius:6px;vertical-align:middle;background:linear-gradient(90deg,rgba(255,255,255,.05),rgba(255,255,255,.14),rgba(255,255,255,.05));background-size:200% 100%;animation:shim 1.2s linear infinite}
+.row .sk{width:100%}
+@keyframes shim{to{background-position:-200% 0}}
+.photo{position:relative}
+.cr{position:absolute;right:8px;bottom:8px;font-size:10.5px;padding:3px 8px;border-radius:7px;background:rgba(0,0,0,.6);color:#ddd;text-decoration:none}
+.day{padding:10px 14px 6px;border-top:1px solid var(--line);font-size:12px;font-weight:600;color:var(--acc);text-transform:capitalize}
+.leg{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:11px 14px;border:0;border-top:1px solid var(--line);background:none;text-align:left;transition:background .15s}
+.leg:hover,.leg.on{background:rgba(245,197,66,.08)}
+.leg.on{box-shadow:inset 3px 0 0 #f5c542}
+.lc b{font-size:17px;letter-spacing:-.01em}
+.lc svg{width:14px;height:14px;margin:0 6px;vertical-align:-1px;fill:none;stroke:var(--mute);stroke-width:2}
+.lc small,.lt small{display:block;color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lt{text-align:right;flex:none}
+.lt b{font-size:14px;font-variant-numeric:tabular-nums}
+.src{margin:0;padding:4px 14px 14px;color:var(--mute);font-size:13px}
 /* contrôles */
 #ctl{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 24px);display:flex;flex-direction:column;gap:8px;z-index:5}
 #ctl button{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;font-weight:700;font-size:14px}
@@ -190,9 +229,10 @@ map.on('load',()=>{
 
   map.addImage('plane',planeIcon(),{sdf:true,pixelRatio:2});
   const empty={type:'FeatureCollection',features:[]};
-  ['pts','p3d','trail','route'].forEach(id=>map.addSource(id,{type:'geojson',data:empty}));
+  ['pts','p3d','trail','route','hist'].forEach(id=>map.addSource(id,{type:'geojson',data:empty}));
 
   map.addLayer({id:'route',type:'line',source:'route',paint:{'line-color':'#8b96a5','line-width':1.5,'line-dasharray':[2,3],'line-opacity':.7}});
+  map.addLayer({id:'hist',type:'line',source:'hist',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#f5c542','line-width':3,'line-opacity':.9}});
   map.addLayer({id:'trail',type:'line',source:'trail',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#3fd0ff','line-width':3,'line-opacity':.85}});
   map.addLayer({id:'halo',type:'circle',source:'pts',filter:['==',['get','hex'],''],paint:{'circle-radius':['interpolate',['linear'],['zoom'],4,10,12,22],'circle-color':'rgba(63,208,255,.15)','circle-stroke-color':'#3fd0ff','circle-stroke-width':1.5,'circle-pitch-alignment':'map'}});
   map.addLayer({id:'p3d',type:'fill-extrusion',source:'p3d',layout:{visibility:'none'},paint:{'fill-extrusion-color':ALT_COLOR,'fill-extrusion-base':['get','b'],'fill-extrusion-height':['get','h'],'fill-extrusion-opacity':.95}});
@@ -259,7 +299,7 @@ function attempt(S,R,args){
 }
 /* Les sources limitent une requête à un cercle de 250 milles nautiques.
    Quand la carte montre une zone plus grande, on la couvre avec plusieurs cercles. */
-const MAX_TILES=8,VERSION='2 déc. 22 h 10';
+const MAX_TILES=8,VERSION='2 déc. 23 h — fiche pro';
 let nTiles=1,pollTimer=null;
 function circles(){
   const b=map.getBounds(),c=map.getCenter();
@@ -428,6 +468,8 @@ function select(hex,fly){
   sel=hex;
   map.setFilter('halo',['==',['get','hex'],hex]);
   if(fly)map.flyTo({center:[p.clon??p.lon,p.clat??p.lat],zoom:Math.max(map.getZoom(),9),speed:1.4});
+  lookupExt(p);
+  {const x=ext.get(hex),lv=x&&x.legs&&x.legs.find(l=>l.live);if(lv&&trail.length<3)trail=lv.coords.slice()}
   renderPanel(p,meta.get(hex));
   lookup(p).then(m=>{if(sel===hex)renderPanel(planes.get(hex)||p,m)});
 }
@@ -435,7 +477,7 @@ function close(){
   sel=null;follow=false;isolate=false;trail=[];
   $('#panel').classList.remove('on');
   map.setFilter('halo',['==',['get','hex'],'']);
-  const e={type:'FeatureCollection',features:[]};map.getSource('trail').setData(e);map.getSource('route').setData(e);
+  const e={type:'FeatureCollection',features:[]};map.getSource('trail').setData(e);map.getSource('route').setData(e);map.getSource('hist').setData(e);
 }
 
 async function lookup(p){
@@ -446,69 +488,280 @@ async function lookup(p){
   meta.set(p.hex,m);return m;
 }
 
+/* ---------- fiche détaillée : photo, numéro de série, âge, historique ---------- */
+const ext=new Map();   // hex -> {ps: photo, os: fiche OpenSky, tr: trace, legs: vols}
+let tab='vol';
+let AP=null;
+const airportsDB=()=>AP||(AP=fetch('airports.json').then(r=>r.json()).catch(()=>[]));
+/* gros fichiers : ton relais d'abord, puis en direct (pas de relais public) */
+async function getData(url,ms=15000){
+  let last;
+  for(const R of RELAYS.filter(r=>r.name==='ton relais'||r.name==='direct')){
+    try{return await getJSON(R.w(url),ms)}catch(e){last=e;if(e instanceof HttpErr&&/404/.test(e.message))return null}
+  }
+  throw last;
+}
+function lookupExt(p){
+  if(ext.has(p.hex))return;
+  const x={},hex=p.hex;ext.set(hex,x);
+  const upd=()=>{if(sel===hex)renderPanel(planes.get(hex)||p,meta.get(hex))};
+  if(!/^[0-9a-f]{6}$/.test(hex)){x.ps=x.os=x.tr=null;x.legs=[];return}
+  getData(`https://api.planespotters.net/pub/photos/hex/${hex}`,9000)
+    .then(j=>{const f=j&&j.photos&&j.photos[0];x.ps=f?{src:(f.thumbnail_large||f.thumbnail||{}).src,link:f.link,by:f.photographer}:null})
+    .catch(()=>{x.ps=null}).finally(upd);
+  getData(`https://opensky-network.org/api/metadata/aircraft/icao/${hex}`,9000)
+    .then(j=>{x.os=j&&typeof j==='object'&&!Array.isArray(j)?j:null}).catch(()=>{x.os=null}).finally(upd);
+  loadHistory(hex,x).catch(()=>{x.tr=null;x.legs=x.legs||[]}).finally(upd);
+}
+async function loadHistory(hex,x){
+  const sub=hex.slice(-2),urls=[`https://adsb.lol/data/traces/${sub}/trace_full_${hex}.json`];
+  for(let k=1;k<=2;k++){
+    const d=new Date(Date.now()-k*864e5),z=n=>String(n).padStart(2,'0');
+    urls.push(`https://adsb.lol/globe_history/${d.getUTCFullYear()}/${z(d.getUTCMonth()+1)}/${z(d.getUTCDate())}/traces/${sub}/trace_full_${hex}.json`);
+  }
+  const [res,ap]=await Promise.all([Promise.allSettled(urls.map(u=>getData(u,25000))),airportsDB()]);
+  let pts=[],info=null,days=0;
+  res.forEach((r,i)=>{
+    const j=r.status==='fulfilled'&&r.value;if(!j||!Array.isArray(j.trace))return;
+    if(!info)info=j;if(i>0)days++;
+    const T=j.timestamp;
+    for(const q of j.trace){
+      const d=q[8]&&typeof q[8]==='object'?q[8]:null;
+      pts.push({t:(T+q[0])*1000,lat:q[1],lon:q[2],g:q[3]==='ground',alt:typeof q[3]==='number'?q[3]:(q[3]==='ground'?0:null),f:q[6]||0,cs:d&&d.flight?d.flight.trim():null,cat:d&&d.category||null});
+    }
+  });
+  if(!info){x.tr=null;x.legs=[];return}
+  pts.sort((a,b)=>a.t-b.t);pts=pts.filter((q,i)=>!i||q.t!==pts[i-1].t);
+  x.tr={info,from:pts.length?pts[0].t:Date.now(),days};
+  x.wake=(pts.find(q=>q.cat)||{}).cat||null;
+  x.legs=splitLegs(pts,ap);
+  const live=x.legs.find(l=>l.live);
+  if(live&&sel===hex)trail=live.coords.slice();   // tout le vol en cours sur la carte
+}
+const hav=(a,b)=>distNm({lat:a.lat,lng:a.lon},{lat:b.lat,lng:b.lon})*1.852;
+function nearAp(ap,lat,lon,maxKm){
+  let best=null,bd=1e9;const c=Math.cos(lat*Math.PI/180);
+  for(const a of ap){
+    const dy=(a[5]-lat)*111.2;if(dy>maxKm||dy<-maxKm)continue;
+    const dx=(a[6]-lon)*111.2*c;if(dx>maxKm||dx<-maxKm)continue;
+    const d=Math.hypot(dx,dy)-(a[7]===3?2:a[7]===2?1:0);if(d<bd){bd=d;best=a}
+  }
+  return bd<=maxKm?best:null;
+}
+/* découpe la trace en vols : nouveau vol quand readsb le signale, après un trou, ou après un passage au sol */
+function splitLegs(pts,ap){
+  const segs=[];let cur=[];
+  for(let i=0;i<pts.length;i++){
+    const q=pts[i],pr=pts[i-1];
+    if(cur.length){
+      const gap=q.t-pr.t,hadAir=cur.some(z=>!z.g);
+      const low=z=>z.g||(z.alt!=null&&z.alt<6000);
+      if((q.f&2)||gap>60*60e3||(pr.g&&!q.g&&hadAir)||(gap>15*60e3&&low(pr)&&low(q))){segs.push(cur);cur=[]}
+    }
+    cur.push(q);
+  }
+  if(cur.length)segs.push(cur);
+  const now=Date.now(),out=[];
+  segs.forEach((s,i)=>{
+    const air=s.filter(z=>!z.g&&z.alt!=null);
+    if(air.length<4)return;
+    const a0=air[0],a1=air[air.length-1],end=s[s.length-1];
+    let maxAlt=0;for(const z of air)if(z.alt>maxAlt)maxAlt=z.alt;
+    if(maxAlt<1500||a1.t-a0.t<4*60e3)return;
+    const live=i===segs.length-1&&!end.g&&now-end.t<10*60e3;
+    const at=z=>z.g?nearAp(ap,z.lat,z.lon,6):(z.alt<3500?nearAp(ap,z.lat,z.lon,16):null);
+    const dep=at(s[0].g?s[0]:a0),arr=live?null:at(end.g?end:a1);
+    let km=0;for(let k=1;k<air.length;k++)km+=hav(air[k-1],air[k]);
+    const cnt={};for(const z of s)if(z.cs)cnt[z.cs]=(cnt[z.cs]||0)+1;
+    const cs=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0]||'';
+    const step=Math.max(1,Math.floor(s.length/500));
+    out.push({dep,arr,t0:a0.t,t1:live?now:a1.t,cs,km,maxAlt,live,coords:s.filter((z,k)=>k%step===0||k===s.length-1).map(z=>[z.lon,z.lat])});
+  });
+  return out.reverse();
+}
+
+/* ---------- formats ---------- */
+const hm=t=>new Date(t).toLocaleTimeString('fr-CH',{hour:'2-digit',minute:'2-digit'});
+const dur=ms=>{const m=Math.max(0,Math.round(ms/60e3));return m<60?m+' min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')};
+const dayKey=t=>new Date(t).toDateString();
+function dayLbl(t){
+  const k=Math.round((new Date(new Date().toDateString())-new Date(dayKey(t)))/864e5);
+  return k===0?"Aujourd'hui":k===1?'Hier':new Date(t).toLocaleDateString('fr-CH',{weekday:'long',day:'numeric',month:'long'});
+}
+const apCode=a=>a?(a[1]||a[0]):'?';
+const apCity=a=>a?(a[3]||a[2]):'Hors couverture';
+function toDate(v){
+  if(v==null||v==='')return null;
+  const d=typeof v==='number'?(v>3000?new Date(v<1e11?v*1000:v):new Date(v,6,1)):new Date(v);
+  return isNaN(d)||d.getFullYear()<1900?null:d;
+}
+const fDate=v=>{const d=toDate(v);return d?d.toLocaleDateString('fr-CH',{day:'numeric',month:'long',year:'numeric'}):''};
+function ageOf(v){
+  const d=toDate(v);if(!d)return null;
+  const y=(Date.now()-d)/(365.25*864e5);if(y<0)return null;
+  return {y,txt:y<1?Math.max(1,Math.round(y*12))+' mois':(y<10?y.toFixed(1).replace('.',','):String(Math.round(y)))+' ans',year:d.getFullYear()};
+}
+const WAKE={A1:'Léger (< 7 t)',A2:'Petit (7–34 t)',A3:'Moyen (34–136 t)',A4:'Moyen (type B757)',A5:'Lourd (> 136 t)',A6:'Haute performance',A7:'Hélicoptère',B1:'Planeur',B2:'Ballon',B4:'ULM',B6:'Drone'};
+const row=(k,v,cls='')=>`<div class="row"><span>${k}</span><b class="${cls}">${v===undefined?'<i class="sk"></i>':esc(v||'—')}</b></div>`;
+const tile=(k,v,s='')=>`<div class="tl"><small>${k}</small><div>${v===undefined?'<i class="sk"></i>':esc(v||'—')}</div>${s?`<span>${esc(s)}</span>`:''}</div>`;
+
 const ICON={
   follow:'<svg viewBox="0 0 24 24"><path d="m12 3 7 18-7-4-7 4z"/></svg>',
   d3:'<svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM12 12l9-5M12 12v10M12 12 3 7"/></svg>',
   iso:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>',
   ctr:'<svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>'
 };
+const PLANE='<svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z" transform="rotate(90 12 12)"/></svg>';
 
 function renderPanel(p,m){
-  m=m||{};const a=m.aircraft||{},fr=m.flightroute,o=fr&&fr.origin,d=fr&&fr.destination;
-  const type=a.manufacturer&&a.type?`${a.manufacturer} ${a.type}`:(p.desc||a.type||p.type||'Appareil inconnu');
-  const reg=a.registration||p.reg||'—',op=(fr&&fr.airline&&fr.airline.name)||a.registered_owner||p.op||'—';
-  const ctry=a.registered_owner_country_name||p.country||'—',code=a.icao_type||p.type||'';
-  let route='';
+  m=m||{};const x=ext.get(p.hex)||{},a=m.aircraft||{},fr=m.flightroute,os=x.os||{},ti=(x.tr&&x.tr.info)||{};
+  let o=fr&&fr.origin,d=fr&&fr.destination;
+  const osLoad=x.os===undefined,trLoad=x.legs===undefined,O=k=>osLoad?undefined:(os[k]||'');
+  const type=a.manufacturer&&a.type?`${a.manufacturer} ${a.type}`:(os.manufacturerName&&os.model?`${os.manufacturerName} ${os.model}`:(p.desc||ti.desc||a.type||p.type||'Appareil inconnu'));
+  const reg=a.registration||os.registration||p.reg||ti.r||'—',code=a.icao_type||os.typecode||p.type||ti.t||'';
+  const al=fr&&fr.airline;
+  const op=(al&&al.name)||os.operator||a.registered_owner||p.op||ti.ownOp||'';
+  const owner=os.owner||a.registered_owner||ti.ownOp||'';
+  const ctry=a.registered_owner_country_name||os.country||p.country||'';
+  const legs=x.legs||[],live=legs.find(l=>l.live);
+  const age=ageOf(os.built)||ageOf(os.firstFlightDate)||ageOf(ti.year);
+  p.live=live||null;
+
+  /* route */
+  let routeHTML='';
+  const depT=live?`Décollage ${hm(live.t0)}`:'';
   if(o&&d){
-    route=`<div class="route"><div><b>${esc(o.iata_code||o.icao_code)}</b><span>${esc(o.municipality||o.name)}</span></div>
-      <svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z" transform="rotate(90 12 12)"/></svg>
-      <div class="to"><b>${esc(d.iata_code||d.icao_code)}</b><span>${esc(d.municipality||d.name)}</span></div><div class="bar"><i id="prog"></i></div></div>
-      <p class="note">Route d'après l'indicatif du vol, peut être inexacte.</p>`;
+    routeHTML=`<div class="route"><div><b>${esc(o.iata_code||o.icao_code)}</b><span>${esc(o.municipality||o.name)}</span><small>${esc(depT)}</small></div>${PLANE}
+      <div class="to"><b>${esc(d.iata_code||d.icao_code)}</b><span>${esc(d.municipality||d.name)}</span><small id="seta"></small></div><div class="bar"><i id="prog"></i></div></div>`;
     map.getSource('route').setData({type:'Feature',geometry:{type:'LineString',coordinates:[[o.longitude,o.latitude],[p.lon,p.lat],[d.longitude,d.latitude]]}});
     p.route={o:[o.longitude,o.latitude],d:[d.longitude,d.latitude]};
   }else{
-    route=`<p class="note" style="margin-top:14px">${m===meta.get(p.hex)?'Route inconnue pour ce vol.':'Recherche de la route…'}</p>`;
-    map.getSource('route').setData({type:'FeatureCollection',features:[]});
+    p.route=null;map.getSource('route').setData({type:'FeatureCollection',features:[]});
+    if(live&&live.dep)routeHTML=`<div class="route"><div><b>${esc(apCode(live.dep))}</b><span>${esc(apCity(live.dep))}</span><small>${esc(depT)}</small></div>${PLANE}<div class="to"><b>?</b><span>Destination inconnue</span></div></div>`;
+    else routeHTML=`<p class="note" style="margin-top:14px">${m===meta.get(p.hex)?'Route inconnue pour ce vol.':'Recherche de la route…'}</p>`;
   }
-  const img=a.url_photo_thumbnail||a.url_photo;
-  $('#panel').innerHTML=`
-    <div class="ph"><div><h2>${esc(p.cs||reg)}</h2><p>${esc(type)}</p>${why(p)?`<p style="color:${EMERG[p.sq]?'#ff8a80':'var(--acc)'};font-weight:600">${esc(why(p))}</p>`:''}</div><button class="x" id="px" aria-label="Fermer">×</button></div>
-    ${route}
+
+  /* onglets */
+  let body='';
+  if(tab==='vol'){
+    body=`${routeHTML}${o&&d?'<p class="note">Route d\'après l\'indicatif du vol, peut être inexacte.</p>':''}
     <div class="stats">
-      <div class="st"><small>Vitesse</small><div><span id="sv"></span> <em>kt</em></div><span class="vs" id="skm"></span></div>
+      <div class="st"><small>Vitesse sol</small><div><span id="sv"></span> <em>kt</em></div><span class="vs" id="skm"></span></div>
       <div class="st"><small>Altitude</small><div><span id="sa"></span> <em id="sau">ft</em></div><span class="vs" id="svs"></span></div>
+      <div class="st"><small>Temps de vol</small><div id="sft">—</div><span class="vs">${live?'depuis le décollage':trLoad?'calcul…':'décollage non capté'}</span></div>
+      <div class="st"><small>Distance restante</small><div><span id="srem">—</span> <em>km</em></div><span class="vs" id="sdone"></span></div>
       <div class="st"><small>Cap</small><div><span id="sh"></span><em>°</em></div></div>
       <div class="st"><small>Squawk</small><div id="ssq"></div></div>
     </div>
-    <div class="card">${img?`<img src="${esc(img)}" alt="Photo de ${esc(reg)}" loading="lazy">`:'<div class="noimg">Pas de photo disponible</div>'}
-      <div class="kv"><div><small>Immatriculation</small><b>${esc(reg)}</b></div><div><small>Type</small><b>${esc(code||'—')}</b></div><div><small>Code Mode S</small><b>${esc(p.hex.toUpperCase())}</b></div>
-      <div class="w"><small>Exploitant</small><b>${esc(op)}</b></div><div class="w"><small>Pays d'enregistrement</small><b>${esc(ctry)}</b></div></div></div>
+    <div class="sec"><h4>Vol</h4>
+      ${row('Indicatif',p.cs||'')}
+      ${row('Numéro de vol',fr&&fr.callsign_iata||'')}
+      ${row('Compagnie',al?`${al.name}${al.icao?' · '+al.icao:''}`:op)}
+      ${o?row('Départ',`${o.name} (${o.iata_code||o.icao_code})`):''}
+      ${d?row('Arrivée',`${d.name} (${d.iata_code||d.icao_code})`):''}
+      ${live?row('Distance parcourue',fmt(live.km)+' km'):''}
+      ${live?row('Altitude max. du vol',fmt(live.maxAlt)+' ft'):''}
+    </div>`;
+  }else if(tab==='avion'){
+    const ph=x.ps||(a.url_photo?{src:a.url_photo,link:'',by:''}:null);
+    body=`<div class="card photo">${ph&&ph.src?`<img src="${esc(ph.src)}" alt="Photo de ${esc(reg)}" loading="lazy">${ph.by?`<a class="cr" href="${esc(ph.link)}" target="_blank" rel="noopener">© ${esc(ph.by)} · Planespotters</a>`:''}`:`<div class="noimg">${x.ps===undefined?'Chargement de la photo…':'Pas de photo disponible'}</div>`}</div>
+    <div class="tiles">
+      ${tile('Âge',osLoad&&!age?undefined:(age?age.txt:''),age?'construit en '+age.year:'')}
+      ${tile('Vols 24 h',trLoad?undefined:String(legs.filter(l=>Date.now()-l.t1<864e5).length))}
+      ${tile('Heures 24 h',trLoad?undefined:dur(legs.filter(l=>Date.now()-l.t1<864e5).reduce((s,l)=>s+l.t1-l.t0,0)))}
+    </div>
+    <div class="sec"><h4>Identité</h4>
+      ${row('Immatriculation',reg)}
+      ${row('Numéro de série (MSN)',O('serialNumber'))}
+      ${row('Numéro de ligne',O('lineNumber'))}
+      ${row('Code Mode S',p.hex.toUpperCase())}
+      ${row('Modèle',type)}
+      ${row('Code OACI',code)}
+      ${row('Catégorie',x.wake?WAKE[x.wake]||x.wake:(trLoad?undefined:os.categoryDescription||''))}
+      ${row('Moteurs',O('engines'))}
+    </div>
+    <div class="sec"><h4>Dates</h4>
+      ${row('Construction',osLoad&&!age?undefined:(fDate(os.built)||(ti.year?String(ti.year):'')))}
+      ${row('Premier vol',osLoad?undefined:(fDate(os.firstFlightDate)||''))}
+      ${row('Immatriculé depuis',osLoad?undefined:(fDate(os.registered)||''))}
+      ${os.regUntil?row('Immatriculé jusqu\'au',fDate(os.regUntil)):''}
+    </div>
+    <div class="sec"><h4>Propriété</h4>
+      ${row('Exploitant',op)}
+      ${row('Propriétaire',owner)}
+      ${row('Pays d\'enregistrement',ctry)}
+      ${p.mil?row('Statut','Militaire','acc'):''}
+    </div>
+    ${x.os===null?'<p class="note">Numéro de série, numéro de ligne et dates : la base OpenSky ne répond pas pour le moment.</p>':''}`;
+  }else{
+    if(trLoad)body=`<div class="sec"><h4>Historique</h4><div class="row"><i class="sk"></i></div><div class="row"><i class="sk"></i></div><div class="row"><i class="sk"></i></div></div>`;
+    else if(!x.tr)body=`<div class="sec"><h4>Historique</h4><p class="src">Pas d'historique disponible pour cet avion (relais à mettre à jour ou avion hors couverture).</p></div>`;
+    else{
+      const tot=legs.reduce((s,l)=>s+l.t1-l.t0,0),km=legs.reduce((s,l)=>s+l.km,0);
+      let list='',lastDay='';
+      legs.forEach((l,i)=>{
+        const dk=dayKey(l.t0);if(dk!==lastDay){lastDay=dk;list+=`<div class="day">${esc(dayLbl(l.t0))}</div>`}
+        list+=`<button class="leg" data-i="${i}">
+          <div class="lc"><b>${esc(apCode(l.dep))}</b><svg viewBox="0 0 24 24"><path d="M4 12h14m-5-5 5 5-5 5"/></svg><b>${l.live?'<span class="badge live">En vol</span>':esc(apCode(l.arr))}</b>
+          <small>${esc(apCity(l.dep))} → ${esc(l.live?'…':apCity(l.arr))}</small></div>
+          <div class="lt"><b>${hm(l.t0)} – ${l.live?'…':hm(l.t1)}</b><small>${dur(l.t1-l.t0)}${l.cs?' · '+esc(l.cs):''} · ${fmt(l.km)} km</small></div></button>`;
+      });
+      body=`<div class="tiles">${tile('Vols',String(legs.length))}${tile('Temps de vol',dur(tot))}${tile('Distance',fmt(km)+' km')}</div>
+      <div class="sec"><h4>Derniers vols · depuis ${esc(dayLbl(x.tr.from).toLowerCase())} ${hm(x.tr.from)}</h4>${list||'<p class="src">Aucun vol complet capté sur cette période.</p>'}</div>
+      <p class="note">Touchez un vol pour voir sa trajectoire. « ? » = décollage ou atterrissage hors couverture des antennes. Heures locales.</p>`;
+    }
+  }
+
+  const pnl=$('#panel'),sc=pnl.scrollTop;
+  pnl.innerHTML=`
+    <div class="ph"><div><h2>${esc(p.cs||reg)}</h2><p>${esc(op&&op!==type?op+' · ':'')}${esc(type)}</p>
+      <div class="tags"><span class="badge">${esc(reg)}</span>${code?`<span class="badge g">${esc(code)}</span>`:''}${age?`<span class="badge g">${esc(age.txt)}</span>`:''}${why(p)?`<span class="badge ${EMERG[p.sq]?'r':''}">${esc(why(p))}</span>`:''}</div></div>
+      <button class="x" id="px" aria-label="Fermer">×</button></div>
+    <div class="tabs" role="tablist">${[['vol','Vol'],['avion','Avion'],['hist','Historique']].map(([k,l])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${l}</button>`).join('')}</div>
+    <div class="body">${body}</div>
     <div class="acts">
       <button id="aF">${ICON.follow}Suivre</button><button id="a3">${ICON.d3}3D</button><button id="aI">${ICON.iso}Isoler</button><button id="aC">${ICON.ctr}Centrer</button>
     </div>`;
-  $('#panel').classList.add('on');
+  pnl.scrollTop=sc;
+  pnl.classList.add('on');
   $('#px').onclick=close;
+  pnl.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;pnl.scrollTop=0;renderPanel(planes.get(sel)||p,meta.get(p.hex))});
+  pnl.querySelectorAll('.leg').forEach(b=>b.onclick=()=>{
+    const l=legs[+b.dataset.i];if(!l)return;
+    pnl.querySelectorAll('.leg').forEach(e=>e.classList.toggle('on',e===b));
+    map.getSource('hist').setData({type:'Feature',geometry:{type:'LineString',coordinates:l.coords}});
+    const bb=l.coords.reduce((B,[x,y])=>[[Math.min(B[0][0],x),Math.min(B[0][1],y)],[Math.max(B[1][0],x),Math.max(B[1][1],y)]],[[180,90],[-180,-90]]);
+    follow=false;actsState();
+    const wide=innerWidth>700;
+    map.fitBounds(bb,{padding:wide?{top:90,bottom:60,left:420,right:80}:{top:80,bottom:innerHeight*.6,left:40,right:40},maxZoom:10,duration:900});
+  });
   $('#aF').onclick=()=>{follow=!follow;if(follow&&map.getZoom()<10)map.zoomTo(10);actsState()};
   $('#a3').onclick=()=>set3d(!is3d);
   $('#aI').onclick=()=>{isolate=!isolate;actsState()};
   $('#aC').onclick=()=>{const q=planes.get(sel);if(q)map.flyTo({center:[q.clon,q.clat],zoom:Math.max(map.getZoom(),10)})};
-  actsState();liveStats(p);
+  actsState();liveStats(p,true);
 }
 function actsState(){
   const t=(id,on)=>{const b=$(id);if(b)b.classList.toggle('on',on)};
   t('#aF',follow);t('#a3',is3d);t('#aI',isolate);$('#b3d').classList.toggle('on',is3d);
 }
-function liveStats(p){
+let lastLive=0;
+function liveStats(p,force){
   if(!$('#sv'))return;
+  const now=Date.now();if(!force&&now-lastLive<250)return;lastLive=now;
   $('#sv').textContent=fmt(p.gs);$('#skm').textContent=fmt(p.gs*1.852)+' km/h';
   if(p.ground){$('#sa').textContent='Au sol';$('#sau').textContent='';$('#svs').textContent=''}
   else{$('#sa').textContent=fmt(p.alt);$('#sau').textContent='ft';
     const v=Math.round(p.vs/50)*50;$('#svs').textContent=(Math.abs(v)<100?'Palier':(v>0?'↗ +':'↘ ')+fmt(v)+' ft/min')+' · '+fmt(p.alt*.3048)+' m'}
   $('#sh').textContent=Math.round(p.trk);
   const sq=$('#ssq');sq.textContent=p.sq||'—';sq.className=EMERG[p.sq]?'sq7':'';
-  if(p.route&&$('#prog')){
-    const d1=distNm({lat:p.route.o[1],lng:p.route.o[0]},{lat:p.clat??p.lat,lng:p.clon??p.lon}),d2=distNm({lat:p.clat??p.lat,lng:p.clon??p.lon},{lat:p.route.d[1],lng:p.route.d[0]});
-    $('#prog').style.width=Math.round(100*d1/Math.max(1,d1+d2))+'%';
+  if(p.live)$('#sft').textContent=dur(now-p.live.t0);
+  const here={lat:p.clat??p.lat,lng:p.clon??p.lon};
+  if(p.route){
+    const d1=distNm({lat:p.route.o[1],lng:p.route.o[0]},here),d2=distNm(here,{lat:p.route.d[1],lng:p.route.d[0]});
+    if($('#prog'))$('#prog').style.width=Math.round(100*d1/Math.max(1,d1+d2))+'%';
+    $('#srem').textContent=fmt(d2*1.852);$('#sdone').textContent=fmt(d1*1.852)+' km parcourus';
+    const e=$('#seta');if(e)e.textContent=p.gs>80&&!p.ground?'Arrivée ≈ '+hm(now+d2/p.gs*3600e3):'';
   }
 }
 

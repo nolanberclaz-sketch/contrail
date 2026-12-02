@@ -13,7 +13,12 @@ Nolan l'utilise sur iPad, ajouté à l'écran d'accueil. Interface en français,
   `https://contrail.nolanberclaz.workers.dev/?url=<URL encodée>` (code dans `worker.js`, déployé à la main par Nolan dans le tableau de bord Cloudflare ; le connecteur Cloudflare ne peut que lire le code).
 - `?test=1` sur le relais teste toutes les sources. Résultat du 2 déc. 2026 : adsb.lol OK, adsbdb OK ; airplanes.live et adsb.fi refusent Cloudflare (403) ; OpenSky ne répond pas (522).
 - Positions : adsb.lol `/v2/point/lat/lon/rayon` (max 250 NM). Grande zone = plusieurs cercles (max 8) balayés un par un (une seule requête à la fois, adsb.lol bloque les rafales) : centre une fois sur deux, ~1,8 s entre requêtes. Un avion sans nouvelles depuis 45 s disparaît. Version affichée dans le panneau diagnostic (point en haut à droite).
-- Fiche avion (route, photo, exploitant) : adsbdb.
+- Fiche avion, 3 onglets (Vol / Avion / Historique) :
+  - route, compagnie, n° de vol : adsbdb ;
+  - photo : Planespotters (crédit du photographe obligatoire, affiché sur la photo) ;
+  - numéro de série (MSN), n° de ligne, construction, 1er vol, moteurs, propriétaire : métadonnées OpenSky `/api/metadata/aircraft/icao/<hex>` (si OpenSky ne répond pas : « — ») ; âge = date de construction, sinon `year` de la trace ;
+  - derniers vols : trace adsb.lol `adsb.lol/data/traces/<2 derniers car.>/trace_full_<hex>.json` (~24 h), + essai des 2 jours d'avant via `globe_history` (ignoré si absent). Découpage en vols (drapeau « nouveau vol » de readsb, trous, passages au sol), aéroports = le plus proche du décollage/atterrissage dans `airports.json` (OurAirports, grands + moyens + petits européens).
+- Le relais doit autoriser `adsb.lol` et `api.planespotters.net` (worker.js à redéployer à la main).
 
 ## Fluidité
 - Rendu ~20 images/s, seulement les avions visibles (+15 % de marge).
