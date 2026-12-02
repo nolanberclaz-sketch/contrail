@@ -256,13 +256,28 @@ map.on('load',()=>{
     addL({id:'apt-rwy-lights',type:'line',...AW,minzoom:10,filter:['all',line,cls('runway')],layout:{'line-cap':'round'},paint:{'line-color':'#fff1b8','line-blur':['interpolate',['linear'],['zoom'],10,1,16,2],'line-opacity':.9,
       'line-dasharray':[.1,3],'line-gap-width':['interpolate',['exponential',2],['zoom'],10,1.6,14,11,16,42,18,168],'line-width':['interpolate',['linear'],['zoom'],10,1.2,16,3]}});
   }catch(e){console.warn('aéroports',e)}
-  /* bâtiments en 3D : plus clairs quand ils sont hauts, dégradé vertical */
-  if(vec)try{map.addLayer({id:'bat',type:'fill-extrusion',source:vec,'source-layer':'building',minzoom:12.5,paint:{
-    'fill-extrusion-color':['interpolate',['linear'],['coalesce',['get','render_height'],8],0,'#1b2029',20,'#212833',60,'#29323f',150,'#33405a',300,'#45567a'],
-    'fill-extrusion-height':['interpolate',['linear'],['zoom'],12.5,0,13.5,['coalesce',['get','render_height'],8]],
-    'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':.92,'fill-extrusion-vertical-gradient':true}},firstSym)}catch(e){}
+  /* bâtiments en 3D : vrais volumes avec fenêtres, éclairés par le côté */
+  if(vec)try{
+    const W=64,c=document.createElement('canvas');c.width=c.height=W;const x=c.getContext('2d');
+    x.fillStyle='#3a4558';x.fillRect(0,0,W,W);
+    for(let j=0;j<4;j++)for(let i=0;i<4;i++){const lit=Math.random()<.22;x.fillStyle=lit?'#e8c77a':(Math.random()<.5?'#1c2433':'#243047');x.fillRect(i*16+4,j*16+5,8,7)}
+    map.addImage('fenetres',x.getImageData(0,0,W,W),{pixelRatio:2});
+    const H=['max',10,['coalesce',['get','render_height'],10]];
+    map.addLayer({id:'bat',type:'fill-extrusion',source:vec,'source-layer':'building',minzoom:13,maxzoom:15,filter:['!=',['get','hide_3d'],true],paint:{
+      'fill-extrusion-color':['interpolate',['linear'],H,0,'#4a5568',40,'#56637a',150,'#6a7c9c',300,'#8a9cc0'],
+      'fill-extrusion-height':['interpolate',['linear'],['zoom'],13,['*',.8,H],14,H],
+      'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},firstSym);
+    map.addLayer({id:'bat-fen',type:'fill-extrusion',source:vec,'source-layer':'building',minzoom:15,filter:['!=',['get','hide_3d'],true],paint:{
+      'fill-extrusion-pattern':'fenetres',
+      'fill-extrusion-height':H,'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':1}},firstSym);
+  }catch(e){console.warn('bâtiments',e)}
+  /* aéroports en 3D : rampes d'approche lumineuses sur mâts, PAPI, tour de contrôle */
+  map.addSource('apt3d',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+  map.addLayer({id:'apt3d',type:'fill-extrusion',source:'apt3d',minzoom:11.5,paint:{
+    'fill-extrusion-color':['get','col'],'fill-extrusion-height':['get','h'],'fill-extrusion-base':['get','b'],'fill-extrusion-opacity':1}},firstSym);
+  if(vec){const up=()=>{try{airport3d(vec)}catch(e){console.warn('aéroports 3D',e)}};map.on('moveend',up);map.on('sourcedata',e=>{if(e.sourceId===vec&&e.isSourceLoaded&&map.getZoom()>=11.5){clearTimeout(apT);apT=setTimeout(up,400)}});up()}
   /* lumière et ciel (horizon visible en 3D) */
-  try{map.setLight({anchor:'viewport',color:'#d6e4ff',intensity:.38,position:[1.15,200,35]})}catch(e){}
+  try{map.setLight({anchor:'map',color:'#ffffff',intensity:.55,position:[1.4,215,40]})}catch(e){}
   try{map.setSky({'sky-color':'#0a1424','horizon-color':'#1f3150','fog-color':'#0b0f16','sky-horizon-blend':.6,'horizon-fog-blend':.7,'fog-ground-blend':.75,'atmosphere-blend':['interpolate',['linear'],['zoom'],0,1,9,1,12,.2]})}catch(e){}
 
   map.addImage('plane',planeIcon(),{sdf:true,pixelRatio:2});
@@ -285,6 +300,64 @@ map.on('load',()=>{
   poll().then(schedule);
   let lastT=0;const loop=t=>{requestAnimationFrame(loop);if(t-lastT<50||document.hidden)return;lastT=t;tick()};requestAnimationFrame(loop);
 });
+
+/* ---------- aéroports 3D ----------
+   À partir des pistes des tuiles (lignes), on construit en volumes :
+   rampe d'approche (barrettes lumineuses sur mâts de plus en plus hauts, 900 m),
+   barre de seuil verte, PAPI rouges/blancs, et une tour de contrôle
+   à côté du milieu de la plus longue piste de chaque aéroport. */
+let apT=null,apKey='';
+function airport3d(vec){
+  if(map.getZoom()<11.5){if(apKey){apKey='';map.getSource('apt3d').setData({type:'FeatureCollection',features:[]})}return}
+  const fs=map.querySourceFeatures(vec,{sourceLayer:'aeroway',filter:['all',['==',['get','class'],'runway'],['in',['geometry-type'],['literal',['LineString','MultiLineString']]]]});
+  /* rassembler les morceaux (coupés par les tuiles) en pistes entières */
+  const segs=[];
+  for(const f of fs){const g=f.geometry,ls=g.type==='LineString'?[g.coordinates]:g.coordinates;for(const l of ls)for(let i=1;i<l.length;i++)segs.push([l[i-1],l[i]])}
+  const k=q=>q[0].toFixed(5)+','+q[1].toFixed(5),cnt=new Map();
+  const uniq=new Map();for(const s of segs){const id=[k(s[0]),k(s[1])].sort().join('|');uniq.set(id,s)}
+  for(const s of uniq.values())for(const q of s)cnt.set(k(q),(cnt.get(k(q))||0)+1);
+  /* pistes = extrémités (points qui n'apparaissent qu'une fois) appariées par direction */
+  const M=111320,ends=[];
+  for(const s of uniq.values())for(let e=0;e<2;e++){const q=s[e],o=s[1-e];if(cnt.get(k(q))===1){
+    const cl=Math.cos(q[1]*Math.PI/180),dx=(q[0]-o[0])*M*cl,dy=(q[1]-o[1])*M,L=Math.hypot(dx,dy)||1;ends.push({q,ux:dx/L,uy:dy/L,cl})}}
+  const key=ends.map(e=>k(e.q)).sort().join(';');if(key===apKey)return;apKey=key;
+  const F=[],box=(lon,lat,cl,ux,uy,along,across,lenA,widC,b,h,col)=>{
+    /* rectangle orienté : centre décalé de along (vers l'extérieur) et across (côté), en mètres */
+    const px=-uy,py=ux,cx=lon+(ux*along+px*across)/(M*cl),cy=lat+(uy*along+py*across)/M,r=[];
+    for(const [sa,sc] of [[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]])r.push([cx+(ux*sa*lenA/2+px*sc*widC/2)/(M*cl),cy+(uy*sa*lenA/2+py*sc*widC/2)/M]);
+    F.push({type:'Feature',properties:{b,h,col},geometry:{type:'Polygon',coordinates:[r]}})};
+  /* apparier les deux bouts de chaque piste (directions opposées, alignés) */
+  const used=new Set(),rws=[];
+  for(let i=0;i<ends.length;i++){if(used.has(i))continue;let best=-1,bd=1e9;
+    for(let j=0;j<ends.length;j++){if(j===i||used.has(j))continue;const a=ends[i],b=ends[j];
+      if(a.ux*b.ux+a.uy*b.uy>-.97)continue;const d=Math.hypot((a.q[0]-b.q[0])*M*a.cl,(a.q[1]-b.q[1])*M);if(d<bd&&d<5500&&d>300){bd=d;best=j}}
+    if(best<0)continue;used.add(i);used.add(best);rws.push({a:ends[i],b:ends[best],L:bd});
+  }
+  /* seulement les vraies pistes (≥ 1 500 m) : pas les pistes en herbe */
+  rws.filter(r=>r.L>=1500).forEach((r,n)=>{
+    for(const e of [r.a,r.b]){
+      const [lon,lat]=e.q,{ux,uy,cl}=e;
+      box(lon,lat,cl,ux,uy,-2,0,1.5,52,0,.6,'#3dff8a');              /* barre de seuil verte */
+      for(let d=60;d<=900;d+=30){                                     /* rampe d'approche sur mâts */
+        const h=1.5+d/900*14,w=d===300?36:(d%150===0?14:5);
+        box(lon,lat,cl,ux,uy,d,0,.6,.6,0,h,'#5a5f68');
+        box(lon,lat,cl,ux,uy,d,0,1.6,w,h,h+.8,'#ffe9a8');
+      }
+      for(let i=0;i<4;i++)box(lon,lat,cl,ux,uy,-300,-34-i*9,2,2.5,0,1.4,i<2?'#ff4b3a':'#ffffff');   /* PAPI */
+    }
+  });
+  /* tour de contrôle : à côté du milieu de la piste la plus longue */
+  const towers=[];
+  for(const big of rws.filter(r=>r.L>=1500).sort((x,y)=>y.L-x.L)){
+    const a=big.a,lon=(a.q[0]+big.b.q[0])/2,lat=(a.q[1]+big.b.q[1])/2;
+    if(towers.some(t=>Math.hypot((t[0]-lon)*M*a.cl,(t[1]-lat)*M)<6000))continue;towers.push([lon,lat]);
+    box(lon,lat,a.cl,a.ux,a.uy,0,330,9,9,0,48,'#8a96a8');           /* fût */
+    box(lon,lat,a.cl,a.ux,a.uy,0,330,15,15,48,54,'#3fd0ff');        /* vigie vitrée */
+    box(lon,lat,a.cl,a.ux,a.uy,0,330,17,17,54,56,'#d9dee6');        /* toit */
+    box(lon,lat,a.cl,a.ux,a.uy,0,330,1,1,56,64,'#ff3b30');          /* antenne */
+  }
+  map.getSource('apt3d').setData({type:'FeatureCollection',features:F});
+}
 
 /* ---------- sources de données ---------- */
 /* Les API d'avions refusent parfois d'être appelées depuis une page web (CORS).
@@ -338,38 +411,68 @@ function attempt(S,R,args){
 }
 /* Les sources limitent une requête à un cercle de 250 milles nautiques.
    Quand la carte montre une zone plus grande, on la couvre avec plusieurs cercles. */
-const MAX_TILES=40,VERSION='3 déc. — train animé, Amérique';
-let nTiles=1,pollTimer=null;
-function circles(){
+const MAX_TILES=40,VERSION='3 déc. — monde entier, aéroports et bâtiments 3D';
+let nTiles=1,pollTimer=null,wide=false;
+/* tous les cercles nécessaires pour couvrir la vue (sans limite) */
+function allCircles(){
   const b=map.getBounds(),c=map.getCenter();
   const r=Math.ceil(distNm(c,b.getNorthEast()));
   if(r<=250)return[[c.lat,c.lng,Math.max(25,r)]];
-  const S=Math.max(-84,b.getSouth()),N=Math.min(84,b.getNorth()),W=b.getWest(),E=b.getEast(),st=330/60,out=[];
+  const S=Math.max(-70,b.getSouth()),N=Math.min(78,b.getNorth()),W=Math.max(-180,b.getWest()),E=Math.min(180,b.getEast()),st=330/60,out=[];
   for(let la=S+st/2;la<N+st/2;la+=st){
-    const L=Math.min(la,N),sl=st/Math.max(.25,Math.cos(L*R));
+    const L=Math.min(la,N),sl=st/Math.max(.25,Math.cos(L*Math.PI/180));
     for(let lo=W+sl/2;lo<E+sl/2;lo+=sl)out.push([L,Math.min(lo,E),250]);
   }
-  return out.sort((a,b2)=>Math.hypot(a[0]-c.lat,a[1]-c.lng)-Math.hypot(b2[0]-c.lat,b2[1]-c.lng)).slice(0,MAX_TILES);
+  return out.sort((a,b2)=>Math.hypot(a[0]-c.lat,a[1]-c.lng)-Math.hypot(b2[0]-c.lat,b2[1]-c.lng));
 }
+function circles(){return allCircles().slice(0,MAX_TILES)}
+/* Vue très large (continent, monde) : trop de cercles. On demande alors les avions
+   par type (chaque réponse couvre toute la planète), plus quelques cercles autour du centre
+   pour les petits avions. */
+const WORLD_TYPES=('A20N A320 B738 A321 A21N B38M A319 B737 B739 B77W B789 A333 E190 B788 A359 E195 E75L B772 A332 CRJ9 AT76 DH8D '+
+  'BCS3 B763 A35K B78X B39M E295 A339 B752 B744 B748 A388 B77L AT75 CRJ7 E170 A310 B762 MD11 C17 B190 PC12 C208 DH8C E145 CRJ2 SU95 A124 B712').split(' ');
+let typeOK=true,typeFails=0,wIdx=0;
+function jobs(){
+  const all=allCircles();
+  wide=all.length>MAX_TILES;
+  if(!wide||!typeOK)return all.slice(0,wide?120:MAX_TILES).map(c=>({c}));
+  const near=all.slice(0,6),out=[];
+  WORLD_TYPES.forEach((t,i)=>{out.push({t});if(i%4===3)out.push({c:near[(i>>2)%near.length]})});
+  return out;
+}
+const typeUrl=t=>`https://api.adsb.lol/v2/type/${t}`;
 /* Balayage zone par zone : une seule requête à la fois (adsb.lol bloque les rafales).
    La zone centrale est rafraîchie une fois sur deux, les autres à tour de rôle. */
 let tileIdx=0,fails=0,keepMs=45000;
 async function poll(){
   if(busy||document.hidden)return;busy=true;
   const b=map.getBounds(),bb=[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].map(v=>v.toFixed(3));
-  const cs=circles(),argsOf=([la,lo,r])=>[la.toFixed(4),lo.toFixed(4),r,bb];
-  nTiles=cs.length;keepMs=Math.max(45000,2*(nTiles-1)*1900*1.35);
-  tileIdx++;
-  const tile=(nTiles>1&&tileIdx%2===0)?cs[1+((tileIdx/2-1)%(nTiles-1))]:cs[0];
+  const js=jobs(),argsOf=([la,lo,r])=>[la.toFixed(4),lo.toFixed(4),r,bb];
+  nTiles=js.length;
   diag=[];
   let got=null;
   const S0=SOURCES.find(s=>s.name===route.src),R0=RELAYS.find(x=>x.name===route.relay);
-  if(S0&&R0)try{got=await attempt(S0,R0,argsOf(tile))}catch(e){}
-  if(!got&&tile===cs[0]){
-    const D=RELAYS.findIndex(x=>x.name==='direct');
-    if(D>0)try{got=await attempt(SOURCES[0],RELAYS[0],argsOf(tile))}catch(e){}   // adsb.lol via ton relais : la combinaison qui marche
-    if(!got)try{got=await Promise.any(SOURCES.map(S=>attempt(S,RELAYS[D],argsOf(tile))))}catch(e){}
-    if(!got)try{got=await Promise.any(RELAYS.slice(D+1).flatMap(R=>SOURCES.slice(0,2).map(S=>attempt(S,R,argsOf(tile)))))}catch(e){}
+  if(wide&&typeOK){
+    /* mode monde : on fait le tour des types, un par requête */
+    keepMs=Math.max(45000,nTiles*1900*1.4);
+    const job=js[wIdx++%nTiles];
+    const R=R0||RELAYS[0];
+    if(job.t){
+      try{const j=await getJSON(R.w(typeUrl(job.t)),20000);got={list:rs(j),S:SOURCES[0],R};typeFails=0}
+      catch(e){diag.push(`adsb.lol type ${job.t} · ${R.name} : ${e.message||e}`);if(++typeFails>=3)typeOK=false}
+    }else try{got=await attempt(S0||SOURCES[0],R,argsOf(job.c))}catch(e){}
+  }else{
+    const cs=js.map(j=>j.c);
+    keepMs=Math.max(45000,2*(nTiles-1)*1900*1.35);
+    tileIdx++;
+    const tile=(nTiles>1&&tileIdx%2===0)?cs[1+((tileIdx/2-1)%(nTiles-1))]:cs[0];
+    if(S0&&R0)try{got=await attempt(S0,R0,argsOf(tile))}catch(e){}
+    if(!got&&tile===cs[0]){
+      const D=RELAYS.findIndex(x=>x.name==='direct');
+      if(D>0)try{got=await attempt(SOURCES[0],RELAYS[0],argsOf(tile))}catch(e){}   // adsb.lol via ton relais : la combinaison qui marche
+      if(!got)try{got=await Promise.any(SOURCES.map(S=>attempt(S,RELAYS[D],argsOf(tile))))}catch(e){}
+      if(!got)try{got=await Promise.any(RELAYS.slice(D+1).flatMap(R=>SOURCES.slice(0,2).map(S=>attempt(S,R,argsOf(tile)))))}catch(e){}
+    }
   }
   if(got){
     fails=0;
@@ -379,7 +482,7 @@ async function poll(){
   }else{fails++;status(false)}
   busy=false;
 }
-function schedule(){clearTimeout(pollTimer);pollTimer=setTimeout(async()=>{await poll();schedule()},fails?Math.min(15000,3000*fails):(nTiles>1?1800:3500))}
+function schedule(){clearTimeout(pollTimer);pollTimer=setTimeout(async()=>{await poll();schedule()},fails?Math.min(15000,3000*fails):(nTiles>1?(wide&&typeOK?1600:1800):3500))}
 function status(ok){
   const d=$('#dot');d.className='dot '+(ok?'ok':'bad');
   if(ok){lastOk=Date.now();$('.pill .lbl').style.display=''}
