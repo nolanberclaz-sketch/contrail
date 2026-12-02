@@ -206,7 +206,7 @@ map.on('load',()=>{
 /* ---------- sources de données ---------- */
 /* Les API d'avions refusent parfois d'être appelées depuis une page web (CORS).
    On essaie donc chaque source en direct, puis à travers des relais publics. */
-const MY_RELAY='';   // adresse du relais Cloudflare de Nolan (voir worker.js)
+const MY_RELAY='https://contrail.nolanberclaz.workers.dev';   // adresse du relais Cloudflare de Nolan (voir worker.js)
 let myRelay=MY_RELAY;try{myRelay=localStorage.getItem('contrail.relay')||MY_RELAY}catch(e){}
 const RELAYS=[
   ...(myRelay?[{name:'ton relais',w:u=>myRelay.replace(/\/+$/,'')+'/?url='+encodeURIComponent(u)}]:[]),
