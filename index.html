@@ -259,7 +259,7 @@ function attempt(S,R,args){
 }
 /* Les sources limitent une requête à un cercle de 250 milles nautiques.
    Quand la carte montre une zone plus grande, on la couvre avec plusieurs cercles. */
-const MAX_TILES=8;
+const MAX_TILES=8,VERSION='2 déc. 22 h 10';
 let nTiles=1,pollTimer=null;
 function circles(){
   const b=map.getBounds(),c=map.getCenter();
@@ -272,34 +272,35 @@ function circles(){
   }
   return out.sort((a,b2)=>Math.hypot(a[0]-c.lat,a[1]-c.lng)-Math.hypot(b2[0]-c.lat,b2[1]-c.lng)).slice(0,MAX_TILES);
 }
+/* Balayage zone par zone : une seule requête à la fois (adsb.lol bloque les rafales).
+   La zone centrale est rafraîchie une fois sur deux, les autres à tour de rôle. */
+let tileIdx=0,fails=0;
 async function poll(){
   if(busy||document.hidden)return;busy=true;
   const b=map.getBounds(),bb=[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].map(v=>v.toFixed(3));
   const cs=circles(),argsOf=([la,lo,r])=>[la.toFixed(4),lo.toFixed(4),r,bb];
+  nTiles=cs.length;
+  tileIdx++;
+  const tile=(nTiles>1&&tileIdx%2===0)?cs[1+((tileIdx/2-1)%(nTiles-1))]:cs[0];
   diag=[];
   let got=null;
   const S0=SOURCES.find(s=>s.name===route.src),R0=RELAYS.find(x=>x.name===route.relay);
-  if(S0&&R0)try{got=await attempt(S0,R0,argsOf(cs[0]))}catch(e){}
-  const D=RELAYS.findIndex(x=>x.name==='direct');
-  if(!got&&D>0)try{got=await attempt(SOURCES[0],RELAYS[0],argsOf(cs[0]))}catch(e){}   // adsb.lol via ton relais : la combinaison qui marche
-  if(!got)try{got=await Promise.any(SOURCES.map(S=>attempt(S,RELAYS[D],argsOf(cs[0]))))}catch(e){}
-  if(!got)try{got=await Promise.any(RELAYS.slice(D+1).flatMap(R=>SOURCES.slice(0,2).map(S=>attempt(S,R,argsOf(cs[0])))))}catch(e){}
+  if(S0&&R0)try{got=await attempt(S0,R0,argsOf(tile))}catch(e){}
+  if(!got&&tile===cs[0]){
+    const D=RELAYS.findIndex(x=>x.name==='direct');
+    if(D>0)try{got=await attempt(SOURCES[0],RELAYS[0],argsOf(tile))}catch(e){}   // adsb.lol via ton relais : la combinaison qui marche
+    if(!got)try{got=await Promise.any(SOURCES.map(S=>attempt(S,RELAYS[D],argsOf(tile))))}catch(e){}
+    if(!got)try{got=await Promise.any(RELAYS.slice(D+1).flatMap(R=>SOURCES.slice(0,2).map(S=>attempt(S,R,argsOf(tile)))))}catch(e){}
+  }
   if(got){
+    fails=0;
     route={src:got.S.name,relay:got.R.name};
     try{localStorage.setItem('contrail.route',JSON.stringify(route))}catch(e){}
-    let list=got.list;
-    nTiles=got.S.name==='OpenSky'?1:cs.length;
-    if(nTiles>1){
-      const more=await Promise.allSettled(cs.slice(1).map(c=>attempt(got.S,got.R,argsOf(c))));
-      const all=new Map(list.map(p=>[p.hex,p]));
-      for(const m of more)if(m.status==='fulfilled')for(const p of m.value.list)all.set(p.hex,p);
-      list=[...all.values()];
-    }
-    ingest(list);status(true);
-  }else status(false);
+    ingest(got.list);status(true);
+  }else{fails++;status(false)}
   busy=false;
 }
-function schedule(){clearTimeout(pollTimer);pollTimer=setTimeout(async()=>{await poll();schedule()},nTiles>1?8000:4000)}
+function schedule(){clearTimeout(pollTimer);pollTimer=setTimeout(async()=>{await poll();schedule()},fails?Math.min(15000,3000*fails):(nTiles>1?1800:3500))}
 function status(ok){
   const d=$('#dot');d.className='dot '+(ok?'ok':'bad');
   if(ok){lastOk=Date.now();$('.pill .lbl').style.display=''}
@@ -308,7 +309,7 @@ function status(ok){
 }
 function renderDiag(){
   const ok=lastOk&&Date.now()-lastOk<30000;
-  $('#diag').innerHTML=`<b>${ok?'Connecté':'Pas de données'}</b>
+  $('#diag').innerHTML=`<b>${ok?'Connecté':'Pas de données'}</b> <small style="color:var(--mute)">· version ${VERSION}</small>
     <p>${ok?`Source : ${esc(route.src)} (${esc(route.relay)}) · ${fmt(planes.size)} avions · mis à jour il y a ${Math.round((Date.now()-lastOk)/1000)} s`:'Aucune source ne répond pour le moment.'}</p>
     ${diag.length&&!ok?'<ul>'+diag.slice(0,12).map(x=>`<li>${esc(x)}</li>`).join('')+'</ul>':''}
     <button id="retry">Réessayer</button>
@@ -336,8 +337,9 @@ function ingest(list){
     }
     planes.set(p.hex,p);seen.add(p.hex);
   }
-  for(const h of [...planes.keys()])if(!seen.has(h)&&h!==sel)planes.delete(h);
-  $('#count').textContent=fmt(seen.size);
+  for(const p of list)p.seen=now;
+  for(const [k,p] of planes)if(now-(p.seen||0)>45000&&k!==sel)planes.delete(k);
+  $('#count').textContent=fmt(planes.size);
   if(sel&&planes.has(sel)){const p=planes.get(sel),l=trail[trail.length-1];if(!l||l[0]!==p.lon||l[1]!==p.lat)trail.push([p.lon,p.lat])}
   const em=[...planes.values()].filter(p=>EMERG[p.sq]);
   const ns=[...planes.values()].filter(p=>why(p)).length,b=$('#nstar');
@@ -362,7 +364,7 @@ const BLEND=2000;
 function pos(p,now){
   let x=p.lon,y=p.lat;
   if(!p.ground&&p.gs){
-    const dt=Math.min(25,Math.max(0,(now-p.t0)/1000)),d=p.gs*dt/3600/60,a=p.trk*R;
+    const dt=Math.min(45,Math.max(0,(now-p.t0)/1000)),d=p.gs*dt/3600/60,a=p.trk*R;
     x+=d*Math.sin(a)/Math.cos(p.lat*R);y+=d*Math.cos(a);
   }
   if(p.eo){const k=1-(now-p.et)/BLEND;if(k>0){const e=k*k*(3-2*k);x+=p.eo[0]*e;y+=p.eo[1]*e}else p.eo=null}

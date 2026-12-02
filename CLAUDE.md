@@ -12,7 +12,7 @@ Nolan l'utilise sur iPad, ajouté à l'écran d'accueil. Interface en français,
 - Les API d'avions refusent les appels directs depuis le navigateur (CORS). On passe par le relais Cloudflare de Nolan :
   `https://contrail.nolanberclaz.workers.dev/?url=<URL encodée>` (code dans `worker.js`, déployé à la main par Nolan dans le tableau de bord Cloudflare ; le connecteur Cloudflare ne peut que lire le code).
 - `?test=1` sur le relais teste toutes les sources. Résultat du 2 déc. 2026 : adsb.lol OK, adsbdb OK ; airplanes.live et adsb.fi refusent Cloudflare (403) ; OpenSky ne répond pas (522).
-- Positions : adsb.lol `/v2/point/lat/lon/rayon` (max 250 NM). Grande zone = plusieurs cercles (max 8), sondage toutes les 4 s (8 s si plusieurs cercles).
+- Positions : adsb.lol `/v2/point/lat/lon/rayon` (max 250 NM). Grande zone = plusieurs cercles (max 8) balayés un par un (une seule requête à la fois, adsb.lol bloque les rafales) : centre une fois sur deux, ~1,8 s entre requêtes. Un avion sans nouvelles depuis 45 s disparaît. Version affichée dans le panneau diagnostic (point en haut à droite).
 - Fiche avion (route, photo, exploitant) : adsbdb.
 
 ## Fluidité
