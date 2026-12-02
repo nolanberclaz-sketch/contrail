@@ -78,6 +78,24 @@ button{font:inherit;color:inherit;cursor:pointer}
 #ctl button{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;font-weight:700;font-size:14px}
 #ctl button.on{background:var(--acc);color:#04121a}
 #ctl svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2}
+.pill{border:1px solid var(--line);font:inherit;font-size:13px}
+#diag,#list{position:fixed;z-index:7;display:none;padding:16px}
+#diag{top:calc(env(safe-area-inset-top) + 66px);right:max(12px,env(safe-area-inset-right));width:min(360px,calc(100vw - 24px))}
+#diag.on,#list.on{display:block}
+#diag p{margin:4px 0 8px;color:var(--mute);font-size:13px}
+#diag ul{margin:0 0 10px;padding-left:18px;font-size:12px;color:var(--mute);max-height:180px;overflow:auto}
+#diag button,#list .tg{min-height:44px;padding:0 16px;border-radius:12px;border:0;background:var(--acc);color:#04121a;font-weight:600}
+#ctl #bstar{position:relative}
+#nstar{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--acc);color:#04121a;font-size:11px;line-height:20px;display:none}
+#list{right:calc(max(12px,env(safe-area-inset-right)) + 60px);bottom:calc(env(safe-area-inset-bottom) + 24px);width:min(340px,calc(100vw - 84px));max-height:60vh;overflow:auto}
+#list h3{margin:0 0 2px;font-size:18px}
+#list>p{margin:0 0 10px;color:var(--mute);font-size:12.5px}
+#list .it{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:11px 4px;background:none;border:0;border-top:1px solid var(--line);text-align:left}
+#list .it small{color:var(--mute);display:block}
+#list .tag{flex:none;font-size:11.5px;padding:4px 8px;border-radius:999px;background:rgba(63,208,255,.15);color:var(--acc)}
+#list .tag.r{background:rgba(255,77,66,.2);color:#ff8a80}
+#list label{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:14px;min-height:44px}
+#list input{width:20px;height:20px;accent-color:var(--acc)}
 #legend{position:fixed;left:max(12px,env(safe-area-inset-left));bottom:calc(env(safe-area-inset-bottom) + 34px);padding:10px 12px;z-index:4;font-size:11.5px;color:var(--mute);width:220px}
 #legend i{display:block;height:6px;border-radius:6px;margin:6px 0 4px;background:linear-gradient(90deg,#f5c542,#7be07b 15%,#3fd0ff 38%,#7a8cff 70%,#d68bff)}
 #legend div{display:flex;justify-content:space-between}
@@ -103,14 +121,17 @@ button{font:inherit;color:inherit;cursor:pointer}
     <input id="q" type="search" placeholder="Vol, immatriculation…" autocomplete="off" autocapitalize="characters" spellcheck="false">
     <div id="res" class="glass"></div>
   </div>
-  <div class="glass pill"><span class="dot" id="dot"></span><span id="count">…</span><span class="lbl">avions</span></div>
+  <button class="glass pill" id="stat" title="État de la connexion"><span class="dot" id="dot"></span><span id="count">…</span><span class="lbl">avions</span></button>
 </div>
+<div id="diag" class="glass"></div>
 
 <div id="alerts"></div>
+<div id="list" class="glass"></div>
 
 <div id="panel" class="glass" aria-live="polite"></div>
 
 <div id="ctl">
+  <button class="glass" id="bstar" title="Avions remarquables"><svg viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></svg><span id="nstar"></span></button>
   <button class="glass" id="b3d" title="Vue 3D">3D</button>
   <button class="glass" id="bloc" title="Ma position"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
   <button class="glass" id="bnorth" title="Nord en haut"><svg viewBox="0 0 24 24"><path d="m12 3 5 16-5-4-5 4z"/></svg></button>
@@ -125,6 +146,11 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=n=>Math.round(n).toLocaleString('fr-CH').replace(/[  ’']/g,' ');
 const EMERG={'7500':'Détournement','7600':'Panne radio','7700':'Urgence'};
+const NOTABLE={A388:'Airbus A380',B748:'Boeing 747-8',B744:'Boeing 747-400',B74S:'Boeing 747SP',BLCF:'Boeing Dreamlifter',A124:'Antonov An-124',A225:'Antonov An-225',AN22:'Antonov An-22',
+  A3ST:'Airbus Beluga',A337:'Airbus BelugaXL',C5M:'Lockheed C-5 Galaxy',C17:'Boeing C-17',A400:'Airbus A400M',B52:'Boeing B-52',E3TF:'AWACS',E3CF:'AWACS',K35R:'KC-135',
+  CONC:'Concorde',DC3:'Douglas DC-3',JU52:'Junkers Ju 52',CN35:'CASA CN-235',PC24:'Pilatus PC-24',SPIT:'Spitfire',GLF6:'Gulfstream G650',GL7T:'Bombardier Global 7500',A35K:'Airbus A350-1000'};
+const why=p=>EMERG[p.sq]||NOTABLE[p.type]||(p.mil?'Militaire':'');
+let hideGround=false;try{hideGround=localStorage.getItem('contrail.hg')==='1'}catch(e){}
 const ALT_COLOR=['case',['get','g'],'#7d8590',['interpolate',['linear'],['get','alt'],0,'#f5c542',4000,'#7be07b',10000,'#3fd0ff',25000,'#7a8cff',41000,'#d68bff']];
 
 /* ---------- état ---------- */
@@ -172,45 +198,92 @@ map.on('load',()=>{
     'icon-size':['interpolate',['linear'],['zoom'],3,.42,8,.75,13,1.15],'icon-allow-overlap':true,'icon-ignore-placement':true,
     'symbol-sort-key':['get','alt'],
     'text-field':['step',['zoom'],'',9,['get','cs']],'text-font':font,'text-size':11,'text-offset':[0,1.6],'text-optional':true,'text-allow-overlap':false},
-    paint:{'icon-color':ALT_COLOR,'icon-halo-color':'rgba(0,0,0,.7)','icon-halo-width':1,'text-color':'#cfd6df','text-halo-color':'#000','text-halo-width':1.2}});
+    paint:{'icon-color':ALT_COLOR,'icon-halo-color':['case',['get','n'],'#ffffff','rgba(0,0,0,.7)'],'icon-halo-width':['case',['get','n'],1.6,1],'text-color':'#cfd6df','text-halo-color':'#000','text-halo-width':1.2}});
 
   poll();setInterval(poll,5000);setInterval(tick,200);
 });
 
 /* ---------- sources de données ---------- */
-async function getJSON(url){
-  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),9000);
-  try{const r=await fetch(url,{signal:ac.signal});if(!r.ok)throw new Error(r.status);return await r.json()}finally{clearTimeout(t)}
+/* Les API d'avions refusent parfois d'être appelées depuis une page web (CORS).
+   On essaie donc chaque source en direct, puis à travers des relais publics. */
+const RELAYS=[
+  {name:'direct',w:u=>u},
+  {name:'relais A',w:u=>'https://api.allorigins.win/raw?url='+encodeURIComponent(u)},
+  {name:'relais B',w:u=>'https://corsproxy.io/?url='+encodeURIComponent(u)},
+  {name:'relais C',w:u=>'https://api.codetabs.com/v1/proxy?quest='+encodeURIComponent(u)}
+];
+class HttpErr extends Error{}
+async function getJSON(url,ms=9000){
+  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);
+  try{const r=await fetch(url,{signal:ac.signal,cache:'no-store'});if(!r.ok)throw new HttpErr('HTTP '+r.status);return await r.json()}
+  catch(e){if(e.name==='AbortError')throw new Error('délai dépassé');throw e}
+  finally{clearTimeout(t)}
+}
+/* pour les petites requêtes (photo, route) : direct puis relais, dans l'ordre */
+async function getAny(url){
+  let last;
+  for(const R of [RELAYS.find(r=>r.name===route.relay)||RELAYS[0],...RELAYS]){
+    try{return await getJSON(R.w(url),7000)}catch(e){last=e;if(e instanceof HttpErr&&R.name==='direct')throw e}
+  }
+  throw last;
 }
 function fromReadsb(ac){
   const now=Date.now();
-  return ac.filter(a=>a.lat!=null&&a.lon!=null).map(a=>({hex:String(a.hex).replace('~',''),cs:(a.flight||'').trim(),reg:a.r||'',type:a.t||'',desc:a.desc||'',op:a.ownOp||'',
+  return ac.filter(a=>a.lat!=null&&a.lon!=null).map(a=>({hex:String(a.hex).replace('~','').toLowerCase(),cs:(a.flight||'').trim(),reg:a.r||'',type:a.t||'',desc:a.desc||'',op:a.ownOp||'',
     ground:a.alt_baro==='ground',alt:typeof a.alt_baro==='number'?a.alt_baro:(typeof a.alt_geom==='number'?a.alt_geom:0),
-    gs:a.gs||0,trk:a.track??a.true_heading??a.mag_heading??0,vs:a.baro_rate??a.geom_rate??0,sq:a.squawk||'',lat:a.lat,lon:a.lon,t0:now-(a.seen_pos||0)*1000}));
+    gs:a.gs||0,trk:a.track??a.true_heading??a.mag_heading??0,vs:a.baro_rate??a.geom_rate??0,sq:a.squawk||'',lat:a.lat,lon:a.lon,
+    mil:!!(a.dbFlags&1),t0:now-(a.seen_pos||0)*1000}));
 }
+const rs=j=>{const l=j&&(j.ac||j.aircraft);if(!Array.isArray(l))throw new Error('réponse vide');return fromReadsb(l)};
 const SOURCES=[
-  {name:'adsb.lol',get:(la,lo,r)=>getJSON(`https://api.adsb.lol/v2/point/${la}/${lo}/${r}`).then(j=>fromReadsb(j.ac||[]))},
-  {name:'airplanes.live',get:(la,lo,r)=>getJSON(`https://api.airplanes.live/v2/point/${la}/${lo}/${r}`).then(j=>fromReadsb(j.ac||[]))},
-  {name:'OpenSky',get:(la,lo,r,b)=>getJSON(`https://opensky-network.org/api/states/all?lamin=${b[1]}&lomin=${b[0]}&lamax=${b[3]}&lomax=${b[2]}`).then(j=>(j.states||[]).filter(s=>s[5]!=null&&s[6]!=null).map(s=>({
-    hex:s[0],cs:(s[1]||'').trim(),reg:'',type:'',desc:'',op:'',country:s[2],ground:!!s[8],alt:s[7]!=null?s[7]*3.28084:0,gs:(s[9]||0)*1.94384,trk:s[10]||0,vs:(s[11]||0)*196.85,sq:s[14]||'',lat:s[6],lon:s[5],t0:(s[3]||s[4])*1000})))}
+  {name:'adsb.lol',url:(la,lo,r)=>`https://api.adsb.lol/v2/point/${la}/${lo}/${r}`,parse:rs},
+  {name:'adsb.fi',url:(la,lo,r)=>`https://opendata.adsb.fi/api/v2/lat/${la}/lon/${lo}/dist/${r}`,parse:rs},
+  {name:'airplanes.live',url:(la,lo,r)=>`https://api.airplanes.live/v2/point/${la}/${lo}/${r}`,parse:rs},
+  {name:'OpenSky',url:(la,lo,r,b)=>`https://opensky-network.org/api/states/all?lamin=${b[1]}&lomin=${b[0]}&lamax=${b[3]}&lomax=${b[2]}`,
+   parse:j=>{if(!j||!('states' in j))throw new Error('réponse vide');return (j.states||[]).filter(s=>s[5]!=null&&s[6]!=null).map(s=>({
+    hex:s[0],cs:(s[1]||'').trim(),reg:'',type:'',desc:'',op:'',country:s[2],ground:!!s[8],alt:s[7]!=null?s[7]*3.28084:0,gs:(s[9]||0)*1.94384,trk:s[10]||0,vs:(s[11]||0)*196.85,sq:s[14]||'',lat:s[6],lon:s[5],mil:false,t0:(s[3]||s[4])*1000}))}}
 ];
+let route={src:null,relay:null},diag=[];
+try{const v=JSON.parse(localStorage.getItem('contrail.route'));if(v&&v.src)route=v}catch(e){}
 function distNm(a,b){const R=3440,r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lng-a.lng)*r;const h=Math.sin(dl/2)**2+Math.cos(a.lat*r)*Math.cos(b.lat*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
 
+function attempt(S,R,args){
+  return getJSON(R.w(S.url(...args))).then(j=>({list:S.parse(j),S,R})).catch(e=>{diag.push(`${S.name} · ${R.name} : ${e.message||e}`);throw e});
+}
 async function poll(){
   if(busy||document.hidden)return;busy=true;
   const c=map.getCenter(),b=map.getBounds();
   const r=Math.min(250,Math.max(25,Math.ceil(distNm(c,b.getNorthEast()))));
   const bb=[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].map(v=>v.toFixed(3));
-  for(let k=0;k<SOURCES.length;k++){
-    const i=(srcIdx+k)%SOURCES.length;
-    try{const list=await SOURCES[i].get(c.lat.toFixed(4),c.lng.toFixed(4),r,bb);srcIdx=i;ingest(list);status(true,SOURCES[i].name);busy=false;return}catch(e){}
-  }
-  status(false);busy=false;
+  const args=[c.lat.toFixed(4),c.lng.toFixed(4),r,bb];
+  diag=[];
+  let got=null;
+  const S0=SOURCES.find(s=>s.name===route.src),R0=RELAYS.find(x=>x.name===route.relay);
+  if(S0&&R0)try{got=await attempt(S0,R0,args)}catch(e){}
+  if(!got)try{got=await Promise.any(SOURCES.map(S=>attempt(S,RELAYS[0],args)))}catch(e){}
+  if(!got)try{got=await Promise.any(RELAYS.slice(1).flatMap(R=>SOURCES.slice(0,2).map(S=>attempt(S,R,args))))}catch(e){}
+  if(got){
+    route={src:got.S.name,relay:got.R.name};
+    try{localStorage.setItem('contrail.route',JSON.stringify(route))}catch(e){}
+    ingest(got.list);status(true);
+  }else status(false);
+  busy=false;
 }
-function status(ok,name){
-  const d=$('#dot');d.className='dot '+(ok?'ok':'bad');d.title=ok?'Données : '+name:'Aucune source ne répond';
-  if(ok)lastOk=Date.now();else if(!planes.size)$('#count').textContent='hors ligne';
+function status(ok){
+  const d=$('#dot');d.className='dot '+(ok?'ok':'bad');
+  if(ok){lastOk=Date.now();$('.pill .lbl').style.display=''}
+  else if(!planes.size){$('#count').textContent='hors ligne';$('.pill .lbl').style.display='none'}
+  if($('#diag').classList.contains('on'))renderDiag();
 }
+function renderDiag(){
+  const ok=lastOk&&Date.now()-lastOk<30000;
+  $('#diag').innerHTML=`<b>${ok?'Connecté':'Pas de données'}</b>
+    <p>${ok?`Source : ${esc(route.src)} (${esc(route.relay)}) · ${fmt(planes.size)} avions · mis à jour il y a ${Math.round((Date.now()-lastOk)/1000)} s`:'Aucune source ne répond pour le moment.'}</p>
+    ${diag.length&&!ok?'<ul>'+diag.slice(0,12).map(x=>`<li>${esc(x)}</li>`).join('')+'</ul>':''}
+    <button id="retry">Réessayer</button>`;
+  $('#retry').onclick=()=>{route={src:null,relay:null};$('#count').textContent='…';poll()};
+}
+$('#stat').addEventListener('click',()=>{const d=$('#diag');d.classList.toggle('on');if(d.classList.contains('on'))renderDiag()});
 function ingest(list){
   const seen=new Set();
   for(const p of list){
@@ -222,8 +295,20 @@ function ingest(list){
   $('#count').textContent=fmt(seen.size);
   if(sel&&planes.has(sel)){const p=planes.get(sel),l=trail[trail.length-1];if(!l||l[0]!==p.lon||l[1]!==p.lat)trail.push([p.lon,p.lat])}
   const em=[...planes.values()].filter(p=>EMERG[p.sq]);
+  const ns=[...planes.values()].filter(p=>why(p)).length,b=$('#nstar');
+  b.textContent=ns;b.style.display=ns?'block':'none';
+  if($('#list').classList.contains('on'))renderList();
   $('#alerts').innerHTML=em.slice(0,4).map(p=>`<button data-hex="${esc(p.hex)}">${esc(EMERG[p.sq])} · ${esc(p.cs||p.reg||p.hex)}</button>`).join('');
 }
+function renderList(){
+  const l=[...planes.values()].filter(p=>why(p)).sort((a,b)=>(EMERG[b.sq]?1:0)-(EMERG[a.sq]?1:0)||(b.alt||0)-(a.alt||0));
+  $('#list').innerHTML=`<h3>Avions remarquables</h3><p>Urgences, gros porteurs rares, avions militaires et d'exception dans la zone affichée.</p>
+    ${l.length?l.slice(0,40).map(p=>`<button class="it" data-hex="${esc(p.hex)}"><span><b>${esc(p.cs||p.reg||p.hex.toUpperCase())}</b><small>${esc(p.type||'?')} · ${p.ground?'au sol':fmt(p.alt)+' ft'}</small></span><span class="tag${EMERG[p.sq]?' r':''}">${esc(why(p))}</span></button>`).join(''):'<p style="color:var(--mute);font-size:13px">Rien de spécial pour l\'instant. Dézoome pour élargir la zone.</p>'}
+    <label><input type="checkbox" id="hg" ${hideGround?'checked':''}> Masquer les avions au sol</label>`;
+  $('#hg').onchange=e=>{hideGround=e.target.checked;try{localStorage.setItem('contrail.hg',hideGround?'1':'0')}catch(x){}tick()};
+}
+$('#list').addEventListener('click',e=>{const b=e.target.closest('.it');if(b){select(b.dataset.hex,true);$('#list').classList.remove('on')}});
+$('#bstar').onclick=()=>{const l=$('#list');l.classList.toggle('on');if(l.classList.contains('on'))renderList()};
 $('#alerts').addEventListener('click',e=>{const b=e.target.closest('button');if(b)select(b.dataset.hex,true)});
 
 /* ---------- position estimée entre deux mises à jour ---------- */
@@ -246,8 +331,9 @@ function tick(){
   const S=Math.max(35,60*2**(13-z));
   for(const p of planes.values()){
     if(isolate&&sel&&p.hex!==sel)continue;
+    if(hideGround&&p.ground&&p.hex!==sel)continue;
     const [lo,la]=pos(p,now);p.clon=lo;p.clat=la;
-    const props={hex:p.hex,cs:p.cs||p.reg,trk:p.trk,alt:p.alt||0,g:p.ground};
+    const props={hex:p.hex,cs:p.cs||p.reg,trk:p.trk,alt:p.alt||0,g:p.ground,n:!!why(p)};
     pts.push({type:'Feature',properties:props,geometry:{type:'Point',coordinates:[lo,la]}});
     if(is3d&&lo>b.getWest()-pad&&lo<b.getEast()+pad&&la>b.getSouth()-pad&&la<b.getNorth()+pad&&p3.length<900){
       const base=p.ground?0:(p.alt||0)*.3048;
@@ -294,8 +380,8 @@ function close(){
 async function lookup(p){
   if(meta.has(p.hex))return meta.get(p.hex);
   let m={};
-  try{const j=await getJSON(`https://api.adsbdb.com/v0/aircraft/${encodeURIComponent(p.hex)}`+(p.cs?`?callsign=${encodeURIComponent(p.cs)}`:''));m=j.response||{}}
-  catch(e){if(p.cs)try{const j=await getJSON(`https://api.adsbdb.com/v0/callsign/${encodeURIComponent(p.cs)}`);m={flightroute:j.response&&j.response.flightroute}}catch(e2){}}
+  try{const j=await getAny(`https://api.adsbdb.com/v0/aircraft/${encodeURIComponent(p.hex)}`+(p.cs?`?callsign=${encodeURIComponent(p.cs)}`:''));m=(j&&typeof j.response==='object')?j.response:{}}
+  catch(e){if(p.cs)try{const j=await getAny(`https://api.adsbdb.com/v0/callsign/${encodeURIComponent(p.cs)}`);m={flightroute:j.response&&j.response.flightroute}}catch(e2){}}
   meta.set(p.hex,m);return m;
 }
 
@@ -325,7 +411,7 @@ function renderPanel(p,m){
   }
   const img=a.url_photo_thumbnail||a.url_photo;
   $('#panel').innerHTML=`
-    <div class="ph"><div><h2>${esc(p.cs||reg)}</h2><p>${esc(type)}</p></div><button class="x" id="px" aria-label="Fermer">×</button></div>
+    <div class="ph"><div><h2>${esc(p.cs||reg)}</h2><p>${esc(type)}</p>${why(p)?`<p style="color:${EMERG[p.sq]?'#ff8a80':'var(--acc)'};font-weight:600">${esc(why(p))}</p>`:''}</div><button class="x" id="px" aria-label="Fermer">×</button></div>
     ${route}
     <div class="stats">
       <div class="st"><small>Vitesse</small><div><span id="sv"></span> <em>kt</em></div><span class="vs" id="skm"></span></div>
