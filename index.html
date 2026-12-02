@@ -8,6 +8,9 @@
 <meta name="apple-mobile-web-app-title" content="Contrail">
 <meta name="theme-color" content="#0b0e13">
 <title>Contrail – radar en direct</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -200,7 +203,8 @@ map.on('load',()=>{
     'text-field':['step',['zoom'],'',9,['get','cs']],'text-font':font,'text-size':11,'text-offset':[0,1.6],'text-optional':true,'text-allow-overlap':false},
     paint:{'icon-color':ALT_COLOR,'icon-halo-color':['case',['get','n'],'#ffffff','rgba(0,0,0,.7)'],'icon-halo-width':['case',['get','n'],1.6,1],'text-color':'#cfd6df','text-halo-color':'#000','text-halo-width':1.2}});
 
-  poll();setInterval(poll,5000);setInterval(tick,200);
+  poll().then(schedule);
+  let lastT=0;const loop=t=>{requestAnimationFrame(loop);if(t-lastT<50||document.hidden)return;lastT=t;tick()};requestAnimationFrame(loop);
 });
 
 /* ---------- sources de données ---------- */
@@ -253,27 +257,49 @@ function distNm(a,b){const R=3440,r=Math.PI/180,dl=(b.lat-a.lat)*r,dn=(b.lng-a.l
 function attempt(S,R,args){
   return getJSON(R.w(S.url(...args)),R.name==='direct'?9000:20000).then(j=>({list:S.parse(j),S,R})).catch(e=>{diag.push(`${S.name} · ${R.name} : ${e.message||e}`);throw e});
 }
+/* Les sources limitent une requête à un cercle de 250 milles nautiques.
+   Quand la carte montre une zone plus grande, on la couvre avec plusieurs cercles. */
+const MAX_TILES=8;
+let nTiles=1,pollTimer=null;
+function circles(){
+  const b=map.getBounds(),c=map.getCenter();
+  const r=Math.ceil(distNm(c,b.getNorthEast()));
+  if(r<=250)return[[c.lat,c.lng,Math.max(25,r)]];
+  const S=Math.max(-84,b.getSouth()),N=Math.min(84,b.getNorth()),W=b.getWest(),E=b.getEast(),st=330/60,out=[];
+  for(let la=S+st/2;la<N+st/2;la+=st){
+    const L=Math.min(la,N),sl=st/Math.max(.25,Math.cos(L*R));
+    for(let lo=W+sl/2;lo<E+sl/2;lo+=sl)out.push([L,Math.min(lo,E),250]);
+  }
+  return out.sort((a,b2)=>Math.hypot(a[0]-c.lat,a[1]-c.lng)-Math.hypot(b2[0]-c.lat,b2[1]-c.lng)).slice(0,MAX_TILES);
+}
 async function poll(){
   if(busy||document.hidden)return;busy=true;
-  const c=map.getCenter(),b=map.getBounds();
-  const r=Math.min(250,Math.max(25,Math.ceil(distNm(c,b.getNorthEast()))));
-  const bb=[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].map(v=>v.toFixed(3));
-  const args=[c.lat.toFixed(4),c.lng.toFixed(4),r,bb];
+  const b=map.getBounds(),bb=[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].map(v=>v.toFixed(3));
+  const cs=circles(),argsOf=([la,lo,r])=>[la.toFixed(4),lo.toFixed(4),r,bb];
   diag=[];
   let got=null;
   const S0=SOURCES.find(s=>s.name===route.src),R0=RELAYS.find(x=>x.name===route.relay);
-  if(S0&&R0)try{got=await attempt(S0,R0,args)}catch(e){}
+  if(S0&&R0)try{got=await attempt(S0,R0,argsOf(cs[0]))}catch(e){}
   const D=RELAYS.findIndex(x=>x.name==='direct');
-  if(!got&&D>0)try{got=await attempt(SOURCES[0],RELAYS[0],args)}catch(e){}   // adsb.lol via ton relais : la combinaison qui marche
-  if(!got)try{got=await Promise.any(SOURCES.map(S=>attempt(S,RELAYS[D],args)))}catch(e){}
-  if(!got)try{got=await Promise.any(RELAYS.slice(D+1).flatMap(R=>SOURCES.slice(0,2).map(S=>attempt(S,R,args))))}catch(e){}
+  if(!got&&D>0)try{got=await attempt(SOURCES[0],RELAYS[0],argsOf(cs[0]))}catch(e){}   // adsb.lol via ton relais : la combinaison qui marche
+  if(!got)try{got=await Promise.any(SOURCES.map(S=>attempt(S,RELAYS[D],argsOf(cs[0]))))}catch(e){}
+  if(!got)try{got=await Promise.any(RELAYS.slice(D+1).flatMap(R=>SOURCES.slice(0,2).map(S=>attempt(S,R,argsOf(cs[0])))))}catch(e){}
   if(got){
     route={src:got.S.name,relay:got.R.name};
     try{localStorage.setItem('contrail.route',JSON.stringify(route))}catch(e){}
-    ingest(got.list);status(true);
+    let list=got.list;
+    nTiles=got.S.name==='OpenSky'?1:cs.length;
+    if(nTiles>1){
+      const more=await Promise.allSettled(cs.slice(1).map(c=>attempt(got.S,got.R,argsOf(c))));
+      const all=new Map(list.map(p=>[p.hex,p]));
+      for(const m of more)if(m.status==='fulfilled')for(const p of m.value.list)all.set(p.hex,p);
+      list=[...all.values()];
+    }
+    ingest(list);status(true);
   }else status(false);
   busy=false;
 }
+function schedule(){clearTimeout(pollTimer);pollTimer=setTimeout(async()=>{await poll();schedule()},nTiles>1?8000:4000)}
 function status(ok){
   const d=$('#dot');d.className='dot '+(ok?'ok':'bad');
   if(ok){lastOk=Date.now();$('.pill .lbl').style.display=''}
@@ -295,9 +321,19 @@ function renderDiag(){
 $('#stat').addEventListener('click',()=>{const d=$('#diag');d.classList.toggle('on');if(d.classList.contains('on'))renderDiag()});
 function ingest(list){
   const seen=new Set();
+  const now=Date.now();
   for(const p of list){
     const old=planes.get(p.hex);
-    if(old){if(!p.reg)p.reg=old.reg;if(!p.type)p.type=old.type;if(!p.desc)p.desc=old.desc;if(!p.op)p.op=old.op}
+    if(old){
+      if(!p.reg)p.reg=old.reg;if(!p.type)p.type=old.type;if(!p.desc)p.desc=old.desc;if(!p.op)p.op=old.op;
+      /* glissement doux : l'avion part de là où il était affiché au lieu de sauter */
+      if(old.clon!=null){
+        p.eo=null;const [nx,ny]=pos(p,now),dx=old.clon-nx,dy=old.clat-ny;
+        if(Math.abs(dx)<.3&&Math.abs(dy)<.3){p.eo=[dx,dy];p.et=now}
+        const dt=(heading(old,now)-p.trk+540)%360-180;
+        if(Math.abs(dt)>.5&&Math.abs(dt)<120){p.dtrk=p.trk+dt;p.tt=now}
+      }
+    }
     planes.set(p.hex,p);seen.add(p.hex);
   }
   for(const h of [...planes.keys()])if(!seen.has(h)&&h!==sel)planes.delete(h);
@@ -322,10 +358,21 @@ $('#alerts').addEventListener('click',e=>{const b=e.target.closest('button');if(
 
 /* ---------- position estimée entre deux mises à jour ---------- */
 const R=Math.PI/180;
+const BLEND=2000;
 function pos(p,now){
-  if(p.ground||!p.gs)return[p.lon,p.lat];
-  const dt=Math.min(20,Math.max(0,(now-p.t0)/1000)),d=p.gs*dt/3600/60,a=p.trk*R;
-  return[p.lon+d*Math.sin(a)/Math.cos(p.lat*R),p.lat+d*Math.cos(a)];
+  let x=p.lon,y=p.lat;
+  if(!p.ground&&p.gs){
+    const dt=Math.min(25,Math.max(0,(now-p.t0)/1000)),d=p.gs*dt/3600/60,a=p.trk*R;
+    x+=d*Math.sin(a)/Math.cos(p.lat*R);y+=d*Math.cos(a);
+  }
+  if(p.eo){const k=1-(now-p.et)/BLEND;if(k>0){const e=k*k*(3-2*k);x+=p.eo[0]*e;y+=p.eo[1]*e}else p.eo=null}
+  return[x,y];
+}
+/* cap affiché : tourne en douceur vers le nouveau cap */
+function heading(p,now){
+  if(p.dtrk==null)return p.trk;
+  const k=Math.min(1,(now-p.tt)/BLEND);if(k>=1){p.dtrk=null;return p.trk}
+  return(p.dtrk+(p.trk-p.dtrk)*k+360)%360;
 }
 const SHAPE=(()=>{const r=[[0,1],[.09,.75],[.1,.25],[.95,-.1],[.95,-.22],[.1,-.1],[.07,-.65],[.38,-.85],[.38,-.95],[0,-.88]];
   return r.concat(r.slice(1,-1).reverse().map(([x,y])=>[-x,y]))})();
@@ -336,17 +383,20 @@ function shape3d(lon,lat,trk,S){
 
 function tick(){
   if(!map.getSource('pts'))return;
-  const now=Date.now(),z=map.getZoom(),pts=[],p3=[],b=map.getBounds(),pad=1.5;
+  const now=Date.now(),z=map.getZoom(),pts=[],p3=[],b=map.getBounds();
+  const px=(b.getEast()-b.getWest())*.15,py=(b.getNorth()-b.getSouth())*.15,W=b.getWest()-px,E=b.getEast()+px,So=b.getSouth()-py,No=b.getNorth()+py;
   const S=Math.max(35,60*2**(13-z));
   for(const p of planes.values()){
     if(isolate&&sel&&p.hex!==sel)continue;
     if(hideGround&&p.ground&&p.hex!==sel)continue;
     const [lo,la]=pos(p,now);p.clon=lo;p.clat=la;
-    const props={hex:p.hex,cs:p.cs||p.reg,trk:p.trk,alt:p.alt||0,g:p.ground,n:!!why(p)};
+    if((lo<W||lo>E||la<So||la>No)&&p.hex!==sel)continue;
+    const hd=heading(p,now);
+    const props={hex:p.hex,cs:p.cs||p.reg,trk:hd,alt:p.alt||0,g:p.ground,n:!!why(p)};
     pts.push({type:'Feature',properties:props,geometry:{type:'Point',coordinates:[lo,la]}});
-    if(is3d&&lo>b.getWest()-pad&&lo<b.getEast()+pad&&la>b.getSouth()-pad&&la<b.getNorth()+pad&&p3.length<900){
+    if(is3d&&p3.length<900){
       const base=p.ground?0:(p.alt||0)*.3048;
-      p3.push({type:'Feature',properties:{...props,b:base,h:base+S*.12},geometry:{type:'Polygon',coordinates:shape3d(lo,la,p.trk,S)}});
+      p3.push({type:'Feature',properties:{...props,b:base,h:base+S*.12},geometry:{type:'Polygon',coordinates:shape3d(lo,la,hd,S)}});
     }
   }
   map.getSource('pts').setData({type:'FeatureCollection',features:pts});
@@ -355,7 +405,7 @@ function tick(){
     const p=planes.get(sel);
     map.getSource('trail').setData({type:'Feature',geometry:{type:'LineString',coordinates:[...trail,[p.clon,p.clat]]}});
     liveStats(p);
-    if(follow)map.easeTo({center:[p.clon,p.clat],duration:200,easing:t=>t});
+    if(follow&&!map.isMoving())map.jumpTo({center:[p.clon,p.clat]});
   }
   if(lastOk&&now-lastOk>30000)$('#dot').className='dot';
 }
