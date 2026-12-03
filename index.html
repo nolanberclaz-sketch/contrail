@@ -427,7 +427,7 @@ function attempt(S,R,args){
 }
 /* Les sources limitent une requête à un cercle de 250 milles nautiques.
    Quand la carte montre une zone plus grande, on la couvre avec plusieurs cercles. */
-const MAX_TILES=40,VERSION='3 déc. — bâtiments 3D (nouveau format CARTO)';
+const MAX_TILES=40,VERSION='3 déc. 7 h 45 — rythme plus calme (adsb.lol)';
 let nTiles=1,pollTimer=null,wide=false;
 /* tous les cercles nécessaires pour couvrir la vue (sans limite) */
 function allCircles(){
@@ -470,7 +470,7 @@ async function poll(){
   const S0=SOURCES.find(s=>s.name===route.src),R0=RELAYS.find(x=>x.name===route.relay);
   if(wide&&typeOK){
     /* mode monde : on fait le tour des types, un par requête */
-    keepMs=Math.max(45000,nTiles*1900*1.4);
+    keepMs=Math.max(60000,nTiles*3100*1.4);
     const job=js[wIdx++%nTiles];
     const R=R0||RELAYS[0];
     if(job.t){
@@ -479,7 +479,7 @@ async function poll(){
     }else try{got=await attempt(S0||SOURCES[0],R,argsOf(job.c))}catch(e){}
   }else{
     const cs=js.map(j=>j.c);
-    keepMs=Math.max(45000,2*(nTiles-1)*1900*1.35);
+    keepMs=Math.max(60000,2*(nTiles-1)*3100*1.35);
     tileIdx++;
     const tile=(nTiles>1&&tileIdx%2===0)?cs[1+((tileIdx/2-1)%(nTiles-1))]:cs[0];
     if(S0&&R0)try{got=await attempt(S0,R0,argsOf(tile))}catch(e){}
@@ -498,7 +498,7 @@ async function poll(){
   }else{fails++;status(false)}
   busy=false;
 }
-function schedule(){clearTimeout(pollTimer);pollTimer=setTimeout(async()=>{await poll();schedule()},fails?Math.min(15000,3000*fails):(nTiles>1?(wide&&typeOK?1600:1800):3500))}
+function schedule(){clearTimeout(pollTimer);pollTimer=setTimeout(async()=>{await poll();schedule()},fails?Math.min(60000,5000*2**Math.min(4,fails-1)):(nTiles>1?(wide&&typeOK?3000:3000):4000))}
 function status(ok){
   const d=$('#dot');d.className='dot '+(ok?'ok':'bad');
   if(ok){lastOk=Date.now();$('.pill .lbl').style.display=''}
@@ -1616,11 +1616,15 @@ function lookupExt(p){
     .catch(()=>{x.ps=null}).finally(upd);
   getData(`https://opensky-network.org/api/metadata/aircraft/icao/${hex}`,9000)
     .then(j=>{x.os=j&&typeof j==='object'&&!Array.isArray(j)?j:null}).catch(()=>{x.os=null}).finally(upd);
-  loadHistory(hex,x).catch(()=>{x.tr=null;x.legs=x.legs||[]}).finally(upd);
+  x.upd=upd;if(tab!=='vol')wantHistory(hex);
+}
+function wantHistory(hex){
+  const x=ext.get(hex);if(!x||x.hreq||!/^[0-9a-f]{6}$/.test(hex))return;
+  x.hreq=true;loadHistory(hex,x).catch(()=>{x.tr=null;x.legs=x.legs||[]}).finally(()=>x.upd&&x.upd());
 }
 async function loadHistory(hex,x){
   const sub=hex.slice(-2),urls=[`https://adsb.lol/data/traces/${sub}/trace_full_${hex}.json`];
-  for(let k=1;k<=2;k++){
+  for(let k=1;k<=0;k++){
     const d=new Date(Date.now()-k*864e5),z=n=>String(n).padStart(2,'0');
     urls.push(`https://adsb.lol/globe_history/${d.getUTCFullYear()}/${z(d.getUTCMonth()+1)}/${z(d.getUTCDate())}/traces/${sub}/trace_full_${hex}.json`);
   }
@@ -1753,7 +1757,7 @@ function renderPanel(p,m){
     <div class="stats">
       <div class="st"><small>Vitesse sol</small><div><span id="sv"></span> <em>kt</em></div><span class="vs" id="skm"></span></div>
       <div class="st"><small>Altitude</small><div><span id="sa"></span> <em id="sau">ft</em></div><span class="vs" id="svs"></span></div>
-      <div class="st"><small>Temps de vol</small><div id="sft">—</div><span class="vs">${live?'depuis le décollage':trLoad?'calcul…':'décollage non capté'}</span></div>
+      <div class="st"><small>Temps de vol</small><div id="sft">—</div><span class="vs">${live?'depuis le décollage':trLoad?(x.hreq?'calcul…':''):'décollage non capté'}</span></div>
       <div class="st"><small>Distance restante</small><div><span id="srem">—</span> <em>km</em></div><span class="vs" id="sdone"></span></div>
       <div class="st"><small>Cap</small><div><span id="sh"></span><em>°</em></div></div>
       <div class="st"><small>Squawk</small><div id="ssq"></div></div>
@@ -1831,7 +1835,7 @@ function renderPanel(p,m){
   pnl.scrollTop=sc;
   pnl.classList.add('on');
   $('#px').onclick=close;
-  pnl.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;pnl.scrollTop=0;renderPanel(planes.get(sel)||p,meta.get(p.hex))});
+  pnl.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;pnl.scrollTop=0;if(tab!=='vol')wantHistory(p.hex);renderPanel(planes.get(sel)||p,meta.get(p.hex))});
   pnl.querySelectorAll('.leg').forEach(b=>b.onclick=()=>{
     const l=legs[+b.dataset.i];if(!l)return;
     pnl.querySelectorAll('.leg').forEach(e=>e.classList.toggle('on',e===b));
