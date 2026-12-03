@@ -248,33 +248,42 @@ map.on('load',()=>{
   /* aéroports : tarmac, pistes avec marquages et balisage lumineux, taxiways avec ligne jaune */
   if(vec)try{
     const addL=l=>{try{map.addLayer(l,firstSym)}catch(e){console.warn('aéroport',l.id,e)}};
-    const AW={source:vec,'source-layer':'aeroway'},cls=c=>['==',['get','class'],c],poly=['in',['geometry-type'],['literal',['Polygon','MultiPolygon']]],line=['in',['geometry-type'],['literal',['LineString','MultiLineString']]];
+    /* deux formats de tuiles possibles : OpenMapTiles (couche aeroway, champ class) et Protomaps, utilisé par CARTO depuis nov. 2026
+       (lignes dans roads avec kind=aeroway + kind_detail, surfaces dans landuse avec kind) */
+    for(const [AW,cls,sfx] of[[{source:vec,'source-layer':'aeroway'},c=>['==',['get','class'],c],''],
+      [{source:vec,'source-layer':'roads'},c=>['all',['==',['get','kind'],'aeroway'],['==',['get','kind_detail'],c]],'-p'],
+      [{source:vec,'source-layer':'landuse'},c=>['==',['get','kind'],c],'-l']]){
+    constpoly=['in',['geometry-type'],['literal',['Polygon','MultiPolygon']]],line=['in',['geometry-type'],['literal',['LineString','MultiLineString']]];
     const RW=['interpolate',['exponential',2],['zoom'],9,.8,12,2.6,14,10,16,40,18,160];   /* ≈ 45 m de large */
     const TW=['interpolate',['exponential',2],['zoom'],12,.5,14,3.4,16,13,18,52];         /* ≈ 23 m */
-    addL({id:'apt-apron',type:'fill',...AW,filter:['all',poly,['in',['get','class'],['literal',['apron','aerodrome']]]],paint:{'fill-color':'#1a1e25','fill-opacity':.9}});
-    addL({id:'apt-poly',type:'fill',...AW,filter:['all',poly,['in',['get','class'],['literal',['runway','taxiway']]]],paint:{'fill-color':['match',['get','class'],'runway','#30343b','#272b31'],'fill-outline-color':'#3a3f48'}});
-    addL({id:'apt-twy',type:'line',...AW,minzoom:11,filter:['all',line,cls('taxiway')],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#272b31','line-width':TW}});
-    addL({id:'apt-twy-cl',type:'line',...AW,minzoom:14,filter:['all',line,cls('taxiway')],layout:{'line-join':'round'},paint:{'line-color':'#d8b22a','line-opacity':.75,'line-width':['interpolate',['exponential',2],['zoom'],14,.6,18,3]}});
-    addL({id:'apt-rwy',type:'line',...AW,minzoom:8,filter:['all',line,cls('runway')],layout:{'line-cap':'butt'},paint:{'line-color':'#33373e','line-width':RW}});
-    addL({id:'apt-rwy-side',type:'line',...AW,minzoom:13,filter:['all',line,cls('runway')],paint:{'line-color':'#e9edf2','line-opacity':.8,'line-gap-width':['interpolate',['exponential',2],['zoom'],13,4.4,16,35,18,140],'line-width':['interpolate',['exponential',2],['zoom'],13,.3,18,2.5]}});
-    addL({id:'apt-rwy-cl',type:'line',...AW,minzoom:12.5,filter:['all',line,cls('runway')],paint:{'line-color':'#f2f4f7','line-opacity':.85,'line-dasharray':[5,4],'line-width':['interpolate',['exponential',2],['zoom'],12.5,.4,18,3.5]}});
-    addL({id:'apt-rwy-lights',type:'line',...AW,minzoom:10,filter:['all',line,cls('runway')],layout:{'line-cap':'round'},paint:{'line-color':'#fff1b8','line-blur':['interpolate',['linear'],['zoom'],10,1,16,2],'line-opacity':.9,
+    addL({id:'apt-apron'+sfx,type:'fill',...AW,filter:['all',poly,['any',cls('apron'),cls('aerodrome')]],paint:{'fill-color':'#1a1e25','fill-opacity':.9}});
+    addL({id:'apt-poly'+sfx,type:'fill',...AW,filter:['all',poly,['any',cls('runway'),cls('taxiway')]],paint:{'fill-color':['case',cls('runway'),'#30343b','#272b31'],'fill-outline-color':'#3a3f48'}});
+    addL({id:'apt-twy'+sfx,type:'line',...AW,minzoom:11,filter:['all',line,cls('taxiway')],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#272b31','line-width':TW}});
+    addL({id:'apt-twy-cl'+sfx,type:'line',...AW,minzoom:14,filter:['all',line,cls('taxiway')],layout:{'line-join':'round'},paint:{'line-color':'#d8b22a','line-opacity':.75,'line-width':['interpolate',['exponential',2],['zoom'],14,.6,18,3]}});
+    addL({id:'apt-rwy'+sfx,type:'line',...AW,minzoom:8,filter:['all',line,cls('runway')],layout:{'line-cap':'butt'},paint:{'line-color':'#33373e','line-width':RW}});
+    addL({id:'apt-rwy-side'+sfx,type:'line',...AW,minzoom:13,filter:['all',line,cls('runway')],paint:{'line-color':'#e9edf2','line-opacity':.8,'line-gap-width':['interpolate',['exponential',2],['zoom'],13,4.4,16,35,18,140],'line-width':['interpolate',['exponential',2],['zoom'],13,.3,18,2.5]}});
+    addL({id:'apt-rwy-cl'+sfx,type:'line',...AW,minzoom:12.5,filter:['all',line,cls('runway')],paint:{'line-color':'#f2f4f7','line-opacity':.85,'line-dasharray':[5,4],'line-width':['interpolate',['exponential',2],['zoom'],12.5,.4,18,3.5]}});
+    addL({id:'apt-rwy-lights'+sfx,type:'line',...AW,minzoom:10,filter:['all',line,cls('runway')],layout:{'line-cap':'round'},paint:{'line-color':'#fff1b8','line-blur':['interpolate',['linear'],['zoom'],10,1,16,2],'line-opacity':.9,
       'line-dasharray':[.1,3],'line-gap-width':['interpolate',['exponential',2],['zoom'],10,1.6,14,11,16,42,18,168],'line-width':['interpolate',['linear'],['zoom'],10,1.2,16,3]}});
-  }catch(e){console.warn('aéroports',e)}
+  }}catch(e){console.warn('aéroports',e)}
   /* bâtiments en 3D : vrais volumes avec fenêtres, éclairés par le côté */
   if(vec)try{
     const W=64,c=document.createElement('canvas');c.width=c.height=W;const x=c.getContext('2d');
     x.fillStyle='#3a4558';x.fillRect(0,0,W,W);
     for(let j=0;j<4;j++)for(let i=0;i<4;i++){const lit=Math.random()<.22;x.fillStyle=lit?'#e8c77a':(Math.random()<.5?'#1c2433':'#243047');x.fillRect(i*16+4,j*16+5,8,7)}
     map.addImage('fenetres',x.getImageData(0,0,W,W),{pixelRatio:2});
-    const H=['max',10,['coalesce',['get','render_height'],10]];
-    map.addLayer({id:'bat',type:'fill-extrusion',source:vec,'source-layer':'building',minzoom:13,maxzoom:15,filter:['!=',['get','hide_3d'],true],paint:{
-      'fill-extrusion-color':['interpolate',['linear'],H,0,'#4a5568',40,'#56637a',150,'#6a7c9c',300,'#8a9cc0'],
-      'fill-extrusion-height':['interpolate',['linear'],['zoom'],13,['*',.8,H],14,H],
-      'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},firstSym);
-    map.addLayer({id:'bat-fen',type:'fill-extrusion',source:vec,'source-layer':'building',minzoom:15,filter:['!=',['get','hide_3d'],true],paint:{
-      'fill-extrusion-pattern':'fenetres',
-      'fill-extrusion-height':H,'fill-extrusion-base':['coalesce',['get','render_min_height'],0],'fill-extrusion-opacity':1}},firstSym);
+    const H=['max',10,['coalesce',['get','render_height'],['get','height'],10]],B=['coalesce',['get','render_min_height'],['get','min_height'],0];
+    const F=['all',['!=',['get','hide_3d'],true],['>=',['coalesce',['get','layer'],0],0]];
+    /* même chose pour les deux formats de tuiles : building (OpenMapTiles) et buildings (Protomaps, CARTO depuis nov. 2026) */
+    for(const sl of['building','buildings']){
+      map.addLayer({id:'bat-'+sl,type:'fill-extrusion',source:vec,'source-layer':sl,minzoom:13,maxzoom:15,filter:F,paint:{
+        'fill-extrusion-color':['interpolate',['linear'],H,0,'#4a5568',40,'#56637a',150,'#6a7c9c',300,'#8a9cc0'],
+        'fill-extrusion-height':['interpolate',['linear'],['zoom'],13,['*',.8,H],14,H],
+        'fill-extrusion-base':B,'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},firstSym);
+      map.addLayer({id:'bat-fen-'+sl,type:'fill-extrusion',source:vec,'source-layer':sl,minzoom:15,filter:F,paint:{
+        'fill-extrusion-pattern':'fenetres','fill-extrusion-height':H,'fill-extrusion-base':B,'fill-extrusion-opacity':1}},firstSym);
+    }
+    for(const id of['building','building-top'])if(map.getLayer(id))map.setLayoutProperty(id,'visibility','none');   /* bâtiments plats du fond de carte */
   }catch(e){console.warn('bâtiments',e)}
   /* aéroports en 3D : rampes d'approche lumineuses sur mâts, PAPI, tour de contrôle */
   map.addSource('apt3d',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
@@ -314,7 +323,9 @@ map.on('load',()=>{
 let apT=null,apKey='';
 function airport3d(vec){
   if(map.getZoom()<11.5){if(apKey){apKey='';map.getSource('apt3d').setData({type:'FeatureCollection',features:[]})}return}
-  const fs=map.querySourceFeatures(vec,{sourceLayer:'aeroway',filter:['all',['==',['get','class'],'runway'],['in',['geometry-type'],['literal',['LineString','MultiLineString']]]]});
+  const ln=['in',['geometry-type'],['literal',['LineString','MultiLineString']]];
+  const fs=map.querySourceFeatures(vec,{sourceLayer:'aeroway',filter:['all',['==',['get','class'],'runway'],ln]})
+    .concat(map.querySourceFeatures(vec,{sourceLayer:'roads',filter:['all',['==',['get','kind'],'aeroway'],['==',['get','kind_detail'],'runway'],ln]}));
   /* rassembler les morceaux (coupés par les tuiles) en pistes entières */
   const segs=[];
   for(const f of fs){const g=f.geometry,ls=g.type==='LineString'?[g.coordinates]:g.coordinates;for(const l of ls)for(let i=1;i<l.length;i++)segs.push([l[i-1],l[i]])}
@@ -416,7 +427,7 @@ function attempt(S,R,args){
 }
 /* Les sources limitent une requête à un cercle de 250 milles nautiques.
    Quand la carte montre une zone plus grande, on la couvre avec plusieurs cercles. */
-const MAX_TILES=40,VERSION='3 déc. — cabines détaillées + visite';
+const MAX_TILES=40,VERSION='3 déc. — bâtiments 3D (nouveau format CARTO)';
 let nTiles=1,pollTimer=null,wide=false;
 /* tous les cercles nécessaires pour couvrir la vue (sans limite) */
 function allCircles(){
