@@ -27,6 +27,10 @@ Nolan l'utilise sur iPad, ajouté à l'écran d'accueil. Interface en français,
   - derniers vols : trace adsb.lol `adsb.lol/data/traces/<2 derniers car.>/trace_full_<hex>.json` (~24 h), + essai des 2 jours d'avant via `globe_history` (ignoré si absent). Découpage en vols (drapeau « nouveau vol » de readsb, trous, passages au sol), aéroports = le plus proche du décollage/atterrissage dans `airports.json` (OurAirports, grands + moyens + petits européens).
 - Le relais doit autoriser `adsb.lol` et `api.planespotters.net` (worker.js à redéployer à la main).
 
+## Incident du 3 déc. 2026 (matin)
+- Plus aucun avion : le relais marche (adsbdb OK) mais adsb.lol refuse les requêtes du relais (erreur 4xx). Cause probable : trop de requêtes (mode monde, une requête toutes les ~1,7 s en continu) ; adsb.lol limite selon sa charge.
+- Correctif : une requête toutes les 3 s minimum (4 s pour une seule zone), attente croissante après un échec (5 s → 60 s), historique (gros fichier) chargé seulement quand on ouvre l'onglet Avion ou Historique, plus d'essai des jours précédents.
+
 ## Fluidité
 - Rendu ~20 images/s, seulement les avions visibles (+15 % de marge).
 - Entre deux mises à jour : position estimée (vitesse + cap), et glissement doux sur 2 s quand une nouvelle position arrive (pas de saut).
