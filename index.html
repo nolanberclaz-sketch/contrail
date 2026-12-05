@@ -427,7 +427,7 @@ function attempt(S,R,args){
 }
 /* Les sources limitent une requête à un cercle de 250 milles nautiques.
    Quand la carte montre une zone plus grande, on la couvre avec plusieurs cercles. */
-const MAX_TILES=40,VERSION='5 déc. 14 h — fiche avion complète, route et temps de vol';
+const MAX_TILES=40,VERSION='5 déc. 16 h 30 — moins de requêtes vers adsb.lol';
 let nTiles=1,pollTimer=null,wide=false;
 /* tous les cercles nécessaires pour couvrir la vue (sans limite) */
 function allCircles(){
@@ -508,7 +508,7 @@ function status(ok){
 function renderDiag(){
   const ok=lastOk&&Date.now()-lastOk<30000;
   $('#diag').innerHTML=`<b>${ok?'Connecté':'Pas de données'}</b> <small style="color:var(--mute)">· version ${VERSION}</small>
-    <p>${ok?`Source : ${esc(route.src)} (${esc(route.relay)}) · ${fmt(planes.size)} avions · mis à jour il y a ${Math.round((Date.now()-lastOk)/1000)} s`:'Aucune source ne répond pour le moment.'}</p>
+    <p>${ok?`Source : ${esc(route.src)} (${esc(route.relay)}) · ${fmt(planes.size)} avions · mis à jour il y a ${Math.round((Date.now()-lastOk)/1000)} s`:(diag.some(x=>/adsb\.lol.*ton relais : HTTP 4/.test(x))?'adsb.lol (la source des positions) refuse ton relais pour le moment : il limite les requêtes quand il est chargé. Le relais lui-même marche. L\'app réessaie toute seule (toutes les 5 à 60 s).':'Aucune source ne répond pour le moment.')}</p>
     ${diag.length&&!ok?'<ul>'+diag.slice(0,12).map(x=>`<li>${esc(x)}</li>`).join('')+'</ul>':''}
     <button id="retry">Réessayer</button>
     <p style="margin-top:14px">Adresse de ton relais Cloudflare</p>
@@ -1843,7 +1843,7 @@ function lookupExt(p){
         .then(j=>{x.os=j&&typeof j==='object'&&!Array.isArray(j)?j:null;if(x.os)x.osSrc='api'})})
     .catch(()=>{x.os=null}).finally(upd);
   typesDB().finally(upd);
-  x.upd=upd;wantHistory(hex);   // trace chargée tout de suite : route parcourue + temps de vol
+  x.upd=upd;setTimeout(()=>{if(sel===hex)wantHistory(hex)},2500);   // trace (route + temps de vol) si l'avion reste sélectionné 2,5 s : moins de requêtes vers adsb.lol
 }
 function wantHistory(hex){
   const x=ext.get(hex);if(!x||x.hreq||!/^[0-9a-f]{6}$/.test(hex))return;
@@ -1851,7 +1851,7 @@ function wantHistory(hex){
   const go=n=>loadHistory(hex,x).catch(()=>{
       if(n>0&&sel===hex)return new Promise(r=>setTimeout(r,8000)).then(()=>go(n-1));   // un 2e essai si la trace n'arrive pas
       x.tr=null;x.legs=x.legs||[]});
-  go(1).finally(()=>x.upd&&x.upd());
+  go(0).finally(()=>x.upd&&x.upd());   // pas de 2e essai : adsb.lol bloque le relais si on insiste
 }
 /* base d'avions locale : db/<3 premiers car.>.json = {hex:[immat, msn, ligne, construction, 1er vol, moteurs, immatriculé depuis, catégorie, propriétaire, exploitant, constructeur, modèle, type]} */
 const DBC=new Map();
