@@ -427,7 +427,7 @@ function attempt(S,R,args){
 }
 /* Les sources limitent une requête à un cercle de 250 milles nautiques.
    Quand la carte montre une zone plus grande, on la couvre avec plusieurs cercles. */
-const MAX_TILES=40,VERSION='3 déc. 12 h — avions 3D plus réalistes';
+const MAX_TILES=40,VERSION='5 déc. 14 h — fiche avion complète, route et temps de vol';
 let nTiles=1,pollTimer=null,wide=false;
 /* tous les cercles nécessaires pour couvrir la vue (sans limite) */
 function allCircles(){
@@ -1837,13 +1837,41 @@ function lookupExt(p){
   getData(`https://api.planespotters.net/pub/photos/hex/${hex}`,9000)
     .then(j=>{const f=j&&j.photos&&j.photos[0];x.ps=f?{src:(f.thumbnail_large||f.thumbnail||{}).src,link:f.link,by:f.photographer}:null})
     .catch(()=>{x.ps=null}).finally(upd);
-  getData(`https://opensky-network.org/api/metadata/aircraft/icao/${hex}`,9000)
-    .then(j=>{x.os=j&&typeof j==='object'&&!Array.isArray(j)?j:null}).catch(()=>{x.os=null}).finally(upd);
-  x.upd=upd;if(tab!=='vol')wantHistory(hex);
+  /* fiche : copie locale de la base OpenSky (db/, mise à jour chaque mois par GitHub), sinon OpenSky via le relais */
+  dbRec(hex).then(r=>{if(r){x.os=r;x.osSrc='db';return}
+      return getData(`https://opensky-network.org/api/metadata/aircraft/icao/${hex}`,9000)
+        .then(j=>{x.os=j&&typeof j==='object'&&!Array.isArray(j)?j:null;if(x.os)x.osSrc='api'})})
+    .catch(()=>{x.os=null}).finally(upd);
+  typesDB().finally(upd);
+  x.upd=upd;wantHistory(hex);   // trace chargée tout de suite : route parcourue + temps de vol
 }
 function wantHistory(hex){
   const x=ext.get(hex);if(!x||x.hreq||!/^[0-9a-f]{6}$/.test(hex))return;
-  x.hreq=true;loadHistory(hex,x).catch(()=>{x.tr=null;x.legs=x.legs||[]}).finally(()=>x.upd&&x.upd());
+  x.hreq=true;
+  const go=n=>loadHistory(hex,x).catch(()=>{
+      if(n>0&&sel===hex)return new Promise(r=>setTimeout(r,8000)).then(()=>go(n-1));   // un 2e essai si la trace n'arrive pas
+      x.tr=null;x.legs=x.legs||[]});
+  go(1).finally(()=>x.upd&&x.upd());
+}
+/* base d'avions locale : db/<3 premiers car.>.json = {hex:[immat, msn, ligne, construction, 1er vol, moteurs, immatriculé depuis, catégorie, propriétaire, exploitant, constructeur, modèle, type]} */
+const DBC=new Map();
+function dbRec(hex){
+  const k=hex.slice(0,3);
+  if(!DBC.has(k))DBC.set(k,fetch(`db/${k}.json`).then(r=>r.ok?r.json():{}).catch(()=>({})));
+  return DBC.get(k).then(d=>{const r=d[hex];if(!r)return null;
+    const f=['registration','serialNumber','lineNumber','built','firstFlightDate','engines','registered','categoryDescription','owner','operator','manufacturerName','model','typecode'],o={};
+    f.forEach((n,i)=>{if(r[i])o[n]=r[i]});return o});
+}
+/* types d'avions : types.json = {OACI:[turbulence L/M/H/J, moteurs J/T/P, nombre, modèle de moteur]} */
+let TY=null,TYP=null;
+const typesDB=()=>TYP||(TYP=fetch('types.json').then(r=>r.json()).then(j=>TY=j).catch(()=>TY={}));
+const ENGT={J:['réacteur','réacteurs'],T:['turbine','turbines'],P:['moteur à pistons','moteurs à pistons'],E:['moteur électrique','moteurs électriques']};
+const WTC={L:'Léger',M:'Moyen',H:'Lourd',J:'Super lourd',S:'Super lourd'};
+function typeInfo(code){
+  const t=TY&&code&&TY[String(code).toUpperCase()];if(!t)return null;
+  const [w,e,n,name]=t,ew=ENGT[e];
+  const eng=n&&ew?`${n} ${n>1?ew[1]:ew[0]}${name?' · '+name:''}`:(name||'');
+  return {eng,wake:w?`${WTC[w]||w} (${w})`:'',kind:e==='T'&&/^(EC|AS|H1|A1[0-9]|S7|R[24]|B4)/.test(code)?'Hélicoptère':''};
 }
 async function loadHistory(hex,x){
   const sub=hex.slice(-2),urls=[`https://adsb.lol/data/traces/${sub}/trace_full_${hex}.json`];
@@ -1957,6 +1985,7 @@ function renderPanel(p,m){
   const ctry=a.registered_owner_country_name||os.country||p.country||'';
   const legs=x.legs||[],live=legs.find(l=>l.live);
   const age=ageOf(os.built)||ageOf(os.firstFlightDate)||ageOf(ti.year);
+  const tinf=typeInfo(a.icao_type||os.typecode||p.type||ti.t),tyLoad=TY===null;
   p.live=live||null;
 
   /* route */
@@ -1980,17 +2009,20 @@ function renderPanel(p,m){
     <div class="stats">
       <div class="st"><small>Vitesse sol</small><div><span id="sv"></span> <em>kt</em></div><span class="vs" id="skm"></span></div>
       <div class="st"><small>Altitude</small><div><span id="sa"></span> <em id="sau">ft</em></div><span class="vs" id="svs"></span></div>
-      <div class="st"><small>Temps de vol</small><div id="sft">—</div><span class="vs">${live?'depuis le décollage':trLoad?(x.hreq?'calcul…':''):'décollage non capté'}</span></div>
+      <div class="st"><small>Temps de vol</small><div id="sft">—</div><span class="vs">${live?(live.dep?'depuis le décollage':'depuis la 1re position captée'):trLoad?'calcul…':(x.tr?'décollage non capté':'trace indisponible')}</span></div>
       <div class="st"><small>Distance restante</small><div><span id="srem">—</span> <em>km</em></div><span class="vs" id="sdone"></span></div>
       <div class="st"><small>Cap</small><div><span id="sh"></span><em>°</em></div></div>
       <div class="st"><small>Squawk</small><div id="ssq"></div></div>
     </div>
+    ${live?'<p class="note">Trait bleu sur la carte : la route suivie depuis le départ.</p>':trLoad?'<p class="note">Chargement de la route parcourue…</p>':''}
     <div class="sec"><h4>Vol</h4>
       ${row('Indicatif',p.cs||'')}
       ${row('Numéro de vol',fr&&fr.callsign_iata||'')}
       ${row('Compagnie',al?`${al.name}${al.icao?' · '+al.icao:''}`:op)}
       ${o?row('Départ',`${o.name} (${o.iata_code||o.icao_code})`):''}
       ${d?row('Arrivée',`${d.name} (${d.iata_code||d.icao_code})`):''}
+      ${live?row(live.dep?'Décollé de':'1re position captée',live.dep?`${apCity(live.dep)} (${apCode(live.dep)}) à ${hm(live.t0)}`:hm(live.t0)):''}
+      ${live?row('Temps de vol',dur(Date.now()-live.t0)):''}
       ${live?row('Distance parcourue',fmt(live.km)+' km'):''}
       ${live?row('Altitude max. du vol',fmt(live.maxAlt)+' ft'):''}
     </div>`;
@@ -2009,8 +2041,8 @@ function renderPanel(p,m){
       ${row('Code Mode S',p.hex.toUpperCase())}
       ${row('Modèle',type)}
       ${row('Code OACI',code)}
-      ${row('Catégorie',x.wake?WAKE[x.wake]||x.wake:(trLoad?undefined:os.categoryDescription||''))}
-      ${row('Moteurs',O('engines'))}
+      ${row('Catégorie',x.wake||p.cat?WAKE[x.wake||p.cat]||x.wake||p.cat:(os.categoryDescription||(tinf&&tinf.wake?'Turbulence de sillage : '+tinf.wake:(tyLoad||osLoad?undefined:''))))}
+      ${row('Moteurs',os.engines||(tinf&&tinf.eng)||(osLoad||tyLoad?undefined:''))}
     </div>
     <div class="sec"><h4>Dates</h4>
       ${row('Construction',osLoad&&!age?undefined:(fDate(os.built)||(ti.year?String(ti.year):'')))}
@@ -2024,7 +2056,7 @@ function renderPanel(p,m){
       ${row('Pays d\'enregistrement',ctry)}
       ${p.mil?row('Statut','Militaire','acc'):''}
     </div>
-    ${x.os===null?'<p class="note">Numéro de série, numéro de ligne et dates : la base OpenSky ne répond pas pour le moment.</p>':''}`;
+    <p class="note">${x.osSrc==='db'?'Numéro de série, ligne et dates : base d\'avions OpenSky (copie mise à jour chaque mois).':x.osSrc==='api'?'Numéro de série, ligne et dates : OpenSky.':osLoad?'':'Cet avion n\'est pas dans la base OpenSky : pas de numéro de série ni de dates connus.'}${!os.engines&&tinf&&tinf.eng?' Moteurs : ceux du type '+esc(code)+' (peuvent varier selon l\'avion).':''}</p>`;
   }else{
     if(trLoad)body=`<div class="sec"><h4>Historique</h4><div class="row"><i class="sk"></i></div><div class="row"><i class="sk"></i></div><div class="row"><i class="sk"></i></div></div>`;
     else if(!x.tr)body=`<div class="sec"><h4>Historique</h4><p class="src">Pas d'historique disponible pour cet avion (relais à mettre à jour ou avion hors couverture).</p></div>`;
