@@ -31,6 +31,11 @@ Nolan l'utilise sur iPad, ajouté à l'écran d'accueil. Interface en français,
   - onglet Avion, section **Construction** : date, lieu d'assemblage (`buildPlace` : usine déduite du type OACI, plusieurs usines possibles pour A320 / A220 / 787 avant 2021 → on le dit), constructeur, MSN, n° de ligne, 1er vol, immatriculation actuelle + depuis, lien « Fiche Airfleets » (recherche Google `site:airfleets.net <immat>`). **Airfleets interdit la lecture automatique (robots.txt) et demande une vérification anti-robot** : pas de données Airfleets dans l'app, seulement le lien (immatriculation d'essai, livraison, anciennes compagnies).
 - Le relais doit autoriser `adsb.lol` et `api.planespotters.net` (worker.js à redéployer à la main).
 
+## Océans et tracé (7 déc. 2026, soir)
+- **Pas de données satellite gratuites** (Aireon/Spire via FlightAware, RadarBox ~1000 $/mois). Au-dessus des océans : **positions estimées** (`estStart`/`estPos`/`estDone`) : un avion en croisière (≥ FL200, ≥ 250 kt, pas en descente) qui n'est plus vu reste affiché, en gris, sur l'orthodromie vers sa destination adsbdb (demandée une à la fois, 1,5 s d'écart, `estQ`) à sa dernière vitesse, sinon tout droit 2 h 30 max ; retiré à ~120 NM de l'arrivée (les vraies positions reprennent) ou après 16 h. Gardés dans localStorage `contrail.est` (rechargés au démarrage par `estLoad`). Fiche : badge « Position estimée » + note jaune.
+- **Tracé enregistré par l'app** : chaque avion garde ses positions (`p.hist`, 1 point / 30 s, 360 points ≈ 3 h). À la sélection, le trait bleu part de là ; fusionné dans l'historique enregistré (`recPts`/`recSave`, à la fermeture ou au changement d'avion). Si adsb.lol refuse la trace, il reste ce que l'app a vu.
+- Fichiers d'historique : si le relais et le direct échouent, essai par les relais publics A/B (`getData(url, ms, true)`).
+
 ## Incident du 3 déc. 2026 (matin)
 - Plus aucun avion : le relais marche (adsbdb OK) mais adsb.lol refuse les requêtes du relais (erreur 4xx). Cause probable : trop de requêtes (mode monde, une requête toutes les ~1,7 s en continu) ; adsb.lol limite selon sa charge.
 - Correctif : une requête toutes les 3 s minimum (4 s pour une seule zone), attente croissante après un échec (5 s → 60 s), historique (gros fichier) chargé seulement quand on sélectionne un avion (une requête par sélection), plus d'essai des jours précédents.

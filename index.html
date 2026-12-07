@@ -310,10 +310,11 @@ map.on('load',()=>{
     'icon-size':['interpolate',['linear'],['zoom'],3,.42,8,.75,13,1.15],'icon-allow-overlap':true,'icon-ignore-placement':true,
     'symbol-sort-key':['get','alt'],
     'text-field':['step',['zoom'],'',9,['get','cs']],'text-font':font,'text-size':11,'text-offset':[0,1.6],'text-optional':true,'text-allow-overlap':false},
-    paint:{'icon-color':ALT_COLOR,'icon-halo-color':['case',['get','n'],'#ffffff','rgba(0,0,0,.7)'],'icon-halo-width':['case',['get','n'],1.6,1],'text-color':'#cfd6df','text-halo-color':'#000','text-halo-width':1.2}});
+    paint:{'icon-color':['case',['get','e'],'#7f8a99',ALT_COLOR],'icon-halo-color':['case',['get','n'],'#ffffff','rgba(0,0,0,.7)'],'icon-halo-width':['case',['get','n'],1.6,1],'text-color':'#cfd6df','text-halo-color':'#000','text-halo-width':1.2}});
 
   map.addLayer(P3D.layer());
 
+  estLoad();
   poll().then(schedule);
   let lastT=0;const loop=t=>{requestAnimationFrame(loop);if(t-lastT<50||document.hidden)return;lastT=t;tick()};requestAnimationFrame(loop);
 });
@@ -430,7 +431,7 @@ function attempt(S,R,args){
 }
 /* Les sources limitent une requête à un cercle de 250 milles nautiques.
    Quand la carte montre une zone plus grande, on la couvre avec plusieurs cercles. */
-const MAX_TILES=40,VERSION='7 déc. 19 h — construction + historique 7 à 30 jours';
+const MAX_TILES=40,VERSION='7 déc. 22 h 45 — avions sur les océans (estimés) + tracé enregistré';
 let nTiles=1,pollTimer=null,wide=false;
 /* tous les cercles nécessaires pour couvrir la vue (sans limite) */
 function allCircles(){
@@ -536,10 +537,18 @@ function ingest(list){
         if(Math.abs(dt)>.5&&Math.abs(dt)<120){p.dtrk=p.trk+dt;p.tt=now}
       }
     }
+    /* positions enregistrées pour chaque avion (1 point / 30 s, ~3 h) : tracé depuis le décollage même sans la trace d'adsb.lol */
+    const h=(old&&old.hist)||[],l=h[h.length-1],tp=p.t0||now;
+    if(!l||tp-l[2]>=30e3||(p.ground?-1:0)!==(l[3]<0?-1:0)){h.push([p.lon,p.lat,tp,p.ground?-1:Math.round(p.alt||0)]);if(h.length>360)h.splice(0,h.length-360)}
+    p.hist=h;
     planes.set(p.hex,p);seen.add(p.hex);
   }
   for(const p of list)p.seen=now;
-  for(const [k,p] of planes)if(now-(p.seen||0)>keepMs&&k!==sel)planes.delete(k);
+  for(const [k,p] of planes){
+    if(p.est){if(estDone(p,now))planes.delete(k);continue}
+    if(now-(p.seen||0)>keepMs&&k!==sel&&!estStart(p))planes.delete(k);   // en croisière hors couverture (océan) : on garde une position estimée
+  }
+  estSave();
   $('#count').textContent=fmt(planes.size);
   if(sel&&planes.has(sel)){const p=planes.get(sel),l=trail[trail.length-1];if(!l||l[0]!==p.lon||l[1]!==p.lat)trail.push([p.lon,p.lat])}
   const em=[...planes.values()].filter(p=>EMERG[p.sq]);
@@ -563,6 +572,7 @@ $('#alerts').addEventListener('click',e=>{const b=e.target.closest('button');if(
 const R=Math.PI/180;
 const BLEND=2000;
 function pos(p,now){
+  if(p.est){const r=estPos(p,now);p.estTrk=r[2];return [r[0],r[1]]}
   let x=p.lon,y=p.lat;
   if(!p.ground&&p.gs){
     const dt=Math.min(keepMs/1000,Math.max(0,(now-p.t0)/1000)),d=p.gs*dt/3600/60,a=p.trk*R;
@@ -571,8 +581,69 @@ function pos(p,now){
   if(p.eo){const k=1-(now-p.et)/BLEND;if(k>0){const e=k*k*(3-2*k);x+=p.eo[0]*e;y+=p.eo[1]*e}else p.eo=null}
   return[x,y];
 }
+/* ---------- avions hors couverture (océans, déserts) : position estimée ----------
+   Pas d'antenne au sol au milieu des océans, et les données satellite (Aireon, Spire) sont payantes.
+   Comme Flightradar24 avant le satellite : un avion en croisière qui sort de la couverture continue d'être affiché,
+   sur la route orthodromique vers sa destination (adsbdb) à sa dernière vitesse, ou tout droit s'il n'y en a pas.
+   Gardé sur l'appareil (localStorage 'contrail.est') : l'océan se remplit au fil des sessions. */
+const EST_NODEST=2.5*3600e3,EST_MAX=16*3600e3;
+const toR=Math.PI/180;
+function gcBear(a1,o1,a2,o2){const y=Math.sin((o2-o1)*toR)*Math.cos(a2*toR),x=Math.cos(a1*toR)*Math.sin(a2*toR)-Math.sin(a1*toR)*Math.cos(a2*toR)*Math.cos((o2-o1)*toR);return (Math.atan2(y,x)/toR+360)%360}
+function gcAt(a1,o1,a2,o2,f){
+  const p1=[Math.cos(a1*toR)*Math.cos(o1*toR),Math.cos(a1*toR)*Math.sin(o1*toR),Math.sin(a1*toR)],p2=[Math.cos(a2*toR)*Math.cos(o2*toR),Math.cos(a2*toR)*Math.sin(o2*toR),Math.sin(a2*toR)];
+  const d=Math.acos(Math.max(-1,Math.min(1,p1[0]*p2[0]+p1[1]*p2[1]+p1[2]*p2[2])));if(d<1e-9)return [a1,o1];
+  const A=Math.sin((1-f)*d)/Math.sin(d),B=Math.sin(f*d)/Math.sin(d),v=[A*p1[0]+B*p2[0],A*p1[1]+B*p2[1],A*p1[2]+B*p2[2]];
+  return [Math.atan2(v[2],Math.hypot(v[0],v[1]))/toR,Math.atan2(v[1],v[0])/toR];
+}
+function estPos(p,now){
+  const e=p.est,dnm=e.gs*Math.max(0,now-e.t)/3600e3;
+  if(e.dest){const f=Math.min(1,dnm/e.tot),[la,lo]=gcAt(e.lat,e.lon,e.dest[0],e.dest[1],f);return [lo,la,gcBear(la,lo,e.dest[0],e.dest[1])]}
+  const la=Math.max(-85,Math.min(85,e.lat+dnm/60*Math.cos(e.trk*toR))),lo=e.lon+dnm/60*Math.sin(e.trk*toR)/Math.max(.05,Math.cos(((e.lat+la)/2)*toR));
+  return [((lo+540)%360)-180,la,e.trk];
+}
+function estStart(p){
+  if(p.ground||(p.alt||0)<20000||(p.gs||0)<250||(p.vs||0)<-1200||p.lat==null)return false;   // seulement en croisière (pas un avion qui se pose)
+  p.est={lat:p.lat,lon:p.lon,t:p.t0||p.seen||Date.now(),gs:p.gs,trk:p.trk,dest:null,tot:0};
+  p.eo=null;p.dtrk=null;
+  if(meta.has(p.hex))estDest(p,meta.get(p.hex));else estAsk(p);
+  return true;
+}
+function estDest(p,m){
+  const d=m&&m.flightroute&&m.flightroute.destination,e=p.est;if(!e||!d||d.latitude==null)return;
+  const tot=distNm({lat:e.lat,lng:e.lon},{lat:d.latitude,lng:d.longitude}),db=Math.abs((gcBear(e.lat,e.lon,d.latitude,d.longitude)-e.trk+540)%360-180);
+  if(tot<60||tot>8500||db>75)return;   // destination pas devant l'avion : route douteuse, on reste tout droit
+  e.dest=[d.latitude,d.longitude];e.tot=tot;e.dn=d.iata_code||d.icao_code||'';
+}
+const estQ=[];let estBusy=false;
+function estAsk(p){if(estQ.length<80&&!estQ.includes(p.hex))estQ.push(p.hex);if(!estBusy)estRun()}
+async function estRun(){
+  estBusy=true;
+  while(estQ.length){
+    const q=planes.get(estQ.shift());if(!q||!q.est)continue;
+    try{estDest(q,await lookup(q))}catch(e){}
+    await new Promise(r=>setTimeout(r,1500));   // une demande à la fois vers adsbdb
+  }
+  estBusy=false;
+}
+function estDone(p,now){
+  const e=p.est,dt=now-e.t;if(dt>EST_MAX)return true;
+  if(e.dest)return e.gs*dt/3600e3>e.tot-120;   // à ~200 km de l'arrivée : l'avion redescend dans la couverture, les vraies positions reprennent
+  return dt>EST_NODEST;
+}
+let estLast=0;
+function estSave(){
+  const now=Date.now();if(now-estLast<20000)return;estLast=now;
+  const l=[];for(const p of planes.values())if(p.est&&l.length<1500)l.push({hex:p.hex,cs:p.cs,reg:p.reg,type:p.type,desc:p.desc,op:p.op,cat:p.cat,mil:p.mil,alt:p.alt,gs:p.gs,trk:p.trk,sq:p.sq,est:p.est});
+  try{localStorage.setItem('contrail.est',JSON.stringify(l))}catch(e){}
+}
+function estLoad(){
+  let l=[];try{l=JSON.parse(localStorage.getItem('contrail.est'))||[]}catch(e){}
+  const now=Date.now();
+  for(const q of l){if(!q||!q.est||planes.has(q.hex))continue;const p={...q,lat:q.est.lat,lon:q.est.lon,ground:false,vs:0,t0:q.est.t,seen:q.est.t};if(!estDone(p,now))planes.set(p.hex,p)}
+}
 /* cap affiché : tourne en douceur vers le nouveau cap */
 function heading(p,now){
+  if(p.est)return p.estTrk??p.trk;
   if(p.dtrk==null)return p.trk;
   const k=Math.min(1,(now-p.tt)/BLEND);if(k>=1){p.dtrk=null;return p.trk}
   return(p.dtrk+(p.trk-p.dtrk)*k+360)%360;
@@ -1754,7 +1825,7 @@ function tick(){
     const [lo,la]=pos(p,now);p.clon=lo;p.clat=la;
     if((lo<W||lo>E||la<So||la>No)&&p.hex!==sel)continue;
     const hd=heading(p,now);
-    const props={hex:p.hex,cs:p.cs||p.reg,trk:hd,alt:p.alt||0,g:p.ground,n:!!why(p)};
+    const props={hex:p.hex,cs:p.cs||p.reg,trk:hd,alt:p.alt||0,g:p.ground,n:!!why(p),e:!!p.est};
     pts.push({type:'Feature',properties:props,geometry:{type:'Point',coordinates:[lo,la]}});
     if(is3d&&p3.length<700)try{
       const [,sc,k]=P3D.kind(p),alt=p.ground?0:(p.alt||0);
@@ -1795,7 +1866,7 @@ map.on('dragstart',()=>{if(follow){follow=false;actsState()}});
 
 function select(hex,fly){
   const p=planes.get(hex);if(!p)return;
-  if(sel!==hex){trail=[[p.lon,p.lat]];isolate=false}
+  if(sel!==hex){if(sel)recSave(sel);trail=p.hist&&p.hist.length>1?p.hist.map(q=>[q[0],q[1]]):[[p.lon,p.lat]];isolate=false}
   sel=hex;
   map.setFilter('halo',['==',['get','hex'],hex]);
   if(fly)map.flyTo({center:[p.clon??p.lon,p.clat??p.lat],zoom:Math.max(map.getZoom(),9),speed:1.4});
@@ -1805,6 +1876,7 @@ function select(hex,fly){
   lookup(p).then(m=>{if(sel===hex)renderPanel(planes.get(hex)||p,m)});
 }
 function close(){
+  if(sel)recSave(sel);
   sel=null;follow=false;isolate=false;trail=[];
   $('#panel').classList.remove('on');
   map.setFilter('halo',['==',['get','hex'],'']);
@@ -1825,9 +1897,9 @@ let tab='vol';
 let AP=null;
 const airportsDB=()=>AP||(AP=fetch('airports.json').then(r=>r.json()).catch(()=>[]));
 /* gros fichiers : ton relais d'abord, puis en direct (pas de relais public) */
-async function getData(url,ms=15000){
+async function getData(url,ms=15000,pub){
   let last;
-  for(const R of RELAYS.filter(r=>r.name==='ton relais'||r.name==='direct')){
+  for(const R of RELAYS.filter(r=>r.name==='ton relais'||r.name==='direct'||(pub&&/^relais [AB]$/.test(r.name)))){
     try{return await getJSON(R.w(url),ms)}catch(e){last=e;if(e instanceof HttpErr&&/404/.test(e.message))return null}
   }
   throw last;
@@ -1925,11 +1997,18 @@ function hRebuild(x,ap){
   x.legs=splitLegs(pts,ap);
   x.hFrom=pts.length?pts[0].t:null;
 }
+/* positions captées par l'app elle-même -> historique enregistré */
+function recPts(p){return (p&&p.hist||[]).map(q=>({t:q[2],lat:q[1],lon:q[0],g:q[3]<0,alt:q[3]<0?0:q[3],f:0,cs:p.cs||null}))}
+function recSave(hex){
+  const x=ext.get(hex),p=planes.get(hex);if(!x||!x.hst||!p||!p.hist||p.hist.length<2)return;
+  hMerge(x.hst,recPts(p));hWrite(hex,x.hst);
+}
 async function loadHistory(hex,x){
   const ap=await airportsDB();
   x.hst=hRead(hex);
+  {const p=planes.get(hex);if(p&&p.hist&&p.hist.length>1)hMerge(x.hst,recPts(p))}
   let j=null;
-  try{j=await getData(`https://adsb.lol/data/traces/${hex.slice(-2)}/trace_full_${hex}.json`,25000)}catch(e){}
+  try{j=await getData(`https://adsb.lol/data/traces/${hex.slice(-2)}/trace_full_${hex}.json`,25000,true)}catch(e){}
   if(j&&Array.isArray(j.trace)){
     const pts=tracePts(j);
     x.tr={info:j};x.wake=(pts.find(q=>q.cat)||{}).cat||null;
@@ -1955,7 +2034,7 @@ async function wantOlder(hex,n){
       x.hNow=k;x.upd&&x.upd();
       if(asked++)await new Promise(r=>setTimeout(r,3000));
       let j;
-      try{j=await getData(`https://adsb.lol/globe_history/${day.getUTCFullYear()}/${z(day.getUTCMonth()+1)}/${z(day.getUTCDate())}/traces/${sub}/trace_full_${hex}.json`,30000)}
+      try{j=await getData(`https://adsb.lol/globe_history/${day.getUTCFullYear()}/${z(day.getUTCMonth()+1)}/${z(day.getUTCDate())}/traces/${sub}/trace_full_${hex}.json`,30000,true)}
       catch(e){x.hErr=e;break}
       const done=Date.now()>Date.parse(key+'T00:00:00Z')+864e5+4*3600e3;   // jour fini depuis 4 h : fichier complet
       if(j&&Array.isArray(j.trace))hMerge(x.hst,tracePts(j),done?key:null);
@@ -2113,6 +2192,7 @@ function renderPanel(p,m){
       <div class="st"><small>Cap</small><div><span id="sh"></span><em>°</em></div></div>
       <div class="st"><small>Squawk</small><div id="ssq"></div></div>
     </div>
+    ${p.est?`<p class="note" style="color:#f5c542">Hors couverture des antennes depuis ${dur(Date.now()-p.est.t)} (océan ou zone sans récepteur) : position <b>estimée</b> ${p.est.dest?'sur la route vers '+esc(p.est.dn||'la destination'):'en ligne droite (destination inconnue)'}, à ${fmt(p.est.gs)} kt. Les données satellite (Aireon, Spire) sont payantes.</p>`:''}
     ${live?'<p class="note">Trait bleu sur la carte : la route suivie depuis le départ.</p>':trLoad?'<p class="note">Chargement de la route parcourue…</p>':''}
     <div class="sec"><h4>Vol</h4>
       ${row('Indicatif',p.cs||'')}
@@ -2188,7 +2268,7 @@ function renderPanel(p,m){
   const pnl=$('#panel'),sc=pnl.scrollTop;
   pnl.innerHTML=`
     <div class="ph"><div><h2>${esc(p.cs||reg)}</h2><p>${esc(op&&op!==type?op+' · ':'')}${esc(type)}</p>
-      <div class="tags"><span class="badge">${esc(reg)}</span>${code?`<span class="badge g">${esc(code)}</span>`:''}${age?`<span class="badge g">${esc(age.txt)}</span>`:''}${why(p)?`<span class="badge ${EMERG[p.sq]?'r':''}">${esc(why(p))}</span>`:''}</div></div>
+      <div class="tags"><span class="badge">${esc(reg)}</span>${code?`<span class="badge g">${esc(code)}</span>`:''}${age?`<span class="badge g">${esc(age.txt)}</span>`:''}${why(p)?`<span class="badge ${EMERG[p.sq]?'r':''}">${esc(why(p))}</span>`:''}${p.est?'<span class="badge">Position estimée</span>':''}</div></div>
       <button class="x" id="px" aria-label="Fermer">×</button></div>
     <div class="tabs" role="tablist">${[['vol','Vol'],['avion','Avion'],['hist','Historique']].map(([k,l])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${l}</button>`).join('')}</div>
     <div class="body">${body}</div>
