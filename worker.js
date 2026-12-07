@@ -1,7 +1,7 @@
 // Relais Cloudflare pour Contrail (version du 2 déc. 2026, soir : fiche avion pro).
 // ?url=...  relaie une requête vers un site d'avions autorisé et ajoute CORS
 // ?test=1   teste chaque source et montre sa réponse
-const OK = ['api.adsb.lol','adsb.lol','opendata.adsb.fi','api.airplanes.live','api.adsbdb.com','opensky-network.org','api.planespotters.net'];
+const OK = ['api.adsb.lol','adsb.lol','opendata.adsb.fi','api.airplanes.live','api.adsbdb.com','opensky-network.org','api.planespotters.net','aviationweather.gov'];
 const CORS = {'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET, OPTIONS'};
 const UA = 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const TESTS = {

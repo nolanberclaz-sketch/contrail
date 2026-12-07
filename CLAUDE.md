@@ -36,6 +36,12 @@ Nolan l'utilise sur iPad, ajouté à l'écran d'accueil. Interface en français,
 - **Tracé enregistré par l'app** : chaque avion garde ses positions (`p.hist`, 1 point / 30 s, 360 points ≈ 3 h). À la sélection, le trait bleu part de là ; fusionné dans l'historique enregistré (`recPts`/`recSave`, à la fermeture ou au changement d'avion). Si adsb.lol refuse la trace, il reste ce que l'app a vu.
 - Fichiers d'historique : si le relais et le direct échouent, essai par les relais publics A/B (`getData(url, ms, true)`).
 
+## Infos comme Flightradar24 (7 déc. 2026, 23 h)
+- `fromReadsb` garde aussi `alt_geom, ias, tas, mach, wd, ws, oat, tat, roll, nav_altitude_mcp/fms, nav_heading, nav_modes, nav_qnh, type (source), rssi`. Onglet Vol : section « Données en direct » (`techHTML`, rafraîchie toutes les 2 s dans `liveStats`) : source (ADS-B / MLAT / ADS-C / estimée), altitude GPS, IAS, TAS, Mach, vent, température extérieure, altitude et cap sélectionnés, modes du pilote auto, inclinaison, QNH, position, signal.
+- « Profil du vol » (`profSVG`) : altitude + vitesse sol du vol en cours (legs ont `prof` = [t, alt, gs]) ; aussi sous la liste de l'Historique quand on touche un vol. Points stockés : index 6 = vitesse sol.
+- « Météo aux aéroports » : METAR de aviationweather.gov (`wxGet`, gratuit) au départ et à l'arrivée. `aviationweather.gov` ajouté à `worker.js` (**à redéployer à la main par Nolan**) ; en attendant : direct puis relais publics.
+- Pas gratuit, donc absent : horaires prévus/réels des vols, données satellite.
+
 ## Incident du 3 déc. 2026 (matin)
 - Plus aucun avion : le relais marche (adsbdb OK) mais adsb.lol refuse les requêtes du relais (erreur 4xx). Cause probable : trop de requêtes (mode monde, une requête toutes les ~1,7 s en continu) ; adsb.lol limite selon sa charge.
 - Correctif : une requête toutes les 3 s minimum (4 s pour une seule zone), attente croissante après un échec (5 s → 60 s), historique (gros fichier) chargé seulement quand on sélectionne un avion (une requête par sélection), plus d'essai des jours précédents.

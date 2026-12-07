@@ -129,6 +129,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .lt{text-align:right;flex:none}
 .lt b{font-size:14px;font-variant-numeric:tabular-nums}
 .src{margin:0;padding:4px 14px 14px;color:var(--mute);font-size:13px}
+.prof{display:block;width:100%;height:110px;padding:0 14px;box-sizing:border-box}
+.leg2{display:flex;flex-wrap:wrap;gap:10px;padding:6px 14px 12px;font-size:11px;color:var(--mute)}.leg2 i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
 .ext{display:block;width:100%;margin:0;padding:11px 14px;border:0;border-top:1px solid var(--line);background:none;color:var(--acc);font-size:14px;font-weight:600;text-align:left;text-decoration:none}
 .ext small{display:block;margin-top:2px;color:var(--mute);font-weight:400;font-size:12px}
 button.ext{border:1px solid var(--line);border-radius:14px;margin-top:10px}
@@ -411,7 +413,9 @@ function fromReadsb(ac){
   return ac.filter(a=>a.lat!=null&&a.lon!=null).map(a=>({hex:String(a.hex).replace('~','').toLowerCase(),cs:(a.flight||'').trim(),reg:a.r||'',type:a.t||'',desc:a.desc||'',op:a.ownOp||'',
     ground:a.alt_baro==='ground',alt:typeof a.alt_baro==='number'?a.alt_baro:(typeof a.alt_geom==='number'?a.alt_geom:0),
     gs:a.gs||0,trk:a.track??a.true_heading??a.mag_heading??0,vs:a.baro_rate??a.geom_rate??0,sq:a.squawk||'',lat:a.lat,lon:a.lon,
-    mil:!!(a.dbFlags&1),cat:a.category||'',t0:now-(a.seen_pos||0)*1000}));
+    mil:!!(a.dbFlags&1),cat:a.category||'',t0:now-(a.seen_pos||0)*1000,
+    altG:a.alt_geom,ias:a.ias,tas:a.tas,mach:a.mach,wd:a.wd,ws:a.ws,oat:a.oat,tat:a.tat,roll:a.roll,
+    navAlt:a.nav_altitude_mcp??a.nav_altitude_fms,navHdg:a.nav_heading,navModes:a.nav_modes,qnh:a.nav_qnh,src:a.type||'',rssi:a.rssi,msgs:a.messages}));
 }
 const rs=j=>{const l=j&&(j.ac||j.aircraft);if(!Array.isArray(l))throw new Error('réponse vide');return fromReadsb(l)};
 const SOURCES=[
@@ -431,7 +435,7 @@ function attempt(S,R,args){
 }
 /* Les sources limitent une requête à un cercle de 250 milles nautiques.
    Quand la carte montre une zone plus grande, on la couvre avec plusieurs cercles. */
-const MAX_TILES=40,VERSION='7 déc. 22 h 45 — avions sur les océans (estimés) + tracé enregistré';
+const MAX_TILES=40,VERSION='7 déc. 23 h — infos comme Flightradar24';
 let nTiles=1,pollTimer=null,wide=false;
 /* tous les cercles nécessaires pour couvrir la vue (sans limite) */
 function allCircles(){
@@ -539,7 +543,7 @@ function ingest(list){
     }
     /* positions enregistrées pour chaque avion (1 point / 30 s, ~3 h) : tracé depuis le décollage même sans la trace d'adsb.lol */
     const h=(old&&old.hist)||[],l=h[h.length-1],tp=p.t0||now;
-    if(!l||tp-l[2]>=30e3||(p.ground?-1:0)!==(l[3]<0?-1:0)){h.push([p.lon,p.lat,tp,p.ground?-1:Math.round(p.alt||0)]);if(h.length>360)h.splice(0,h.length-360)}
+    if(!l||tp-l[2]>=30e3||(p.ground?-1:0)!==(l[3]<0?-1:0)){h.push([p.lon,p.lat,tp,p.ground?-1:Math.round(p.alt||0),Math.round(p.gs||0)]);if(h.length>360)h.splice(0,h.length-360)}
     p.hist=h;
     planes.set(p.hex,p);seen.add(p.hex);
   }
@@ -1969,7 +1973,7 @@ function tracePts(j){
   const out=[],T=j.timestamp;
   for(const q of j.trace){
     const d=q[8]&&typeof q[8]==='object'?q[8]:null;
-    out.push({t:(T+q[0])*1000,lat:q[1],lon:q[2],g:q[3]==='ground',alt:typeof q[3]==='number'?q[3]:(q[3]==='ground'?0:null),f:q[6]||0,cs:d&&d.flight?d.flight.trim():null,cat:d&&d.category||null});
+    out.push({t:(T+q[0])*1000,lat:q[1],lon:q[2],g:q[3]==='ground',alt:typeof q[3]==='number'?q[3]:(q[3]==='ground'?0:null),gs:typeof q[4]==='number'?q[4]:null,f:q[6]||0,cs:d&&d.flight?d.flight.trim():null,cat:d&&d.category||null});
   }
   return out;
 }
@@ -1984,12 +1988,12 @@ function hMerge(st,pts,complete){
     all.forEach((q,i)=>{if(!last||q.t-last.t>=40e3||q.g!==last.g||(q.f&2)||i===all.length-1||(q.cs&&q.cs!==last.cs)){keep.push(q);last=q}});
     let pc=null;
     st[k]={c:(st[k]&&st[k].c)||complete===k?1:0,p:keep.map(q=>{const cs=q.cs&&q.cs!==pc?q.cs:0;if(q.cs)pc=q.cs;
-      return [Math.round(q.t/1000),Math.round(q.lat*1e4),Math.round(q.lon*1e4),q.g?-1:(q.alt==null?-9:Math.round(q.alt)),q.f&2,cs]})};
+      return [Math.round(q.t/1000),Math.round(q.lat*1e4),Math.round(q.lon*1e4),q.g?-1:(q.alt==null?-9:Math.round(q.alt)),q.f&2,cs,q.gs==null?-1:Math.round(q.gs)]})};
   }
 }
 function hUnpack(d){
   let cs=null;
-  return (d.p||[]).map(a=>{if(a[5])cs=a[5];return {t:a[0]*1000,lat:a[1]/1e4,lon:a[2]/1e4,g:a[3]===-1,alt:a[3]===-1?0:(a[3]===-9?null:a[3]),f:a[4],cs}});
+  return (d.p||[]).map(a=>{if(a[5])cs=a[5];return {t:a[0]*1000,lat:a[1]/1e4,lon:a[2]/1e4,g:a[3]===-1,alt:a[3]===-1?0:(a[3]===-9?null:a[3]),gs:a[6]==null||a[6]<0?null:a[6],f:a[4],cs}});
 }
 function hRebuild(x,ap){
   let pts=[];for(const k in x.hst)pts=pts.concat(hUnpack(x.hst[k]));
@@ -1998,7 +2002,7 @@ function hRebuild(x,ap){
   x.hFrom=pts.length?pts[0].t:null;
 }
 /* positions captées par l'app elle-même -> historique enregistré */
-function recPts(p){return (p&&p.hist||[]).map(q=>({t:q[2],lat:q[1],lon:q[0],g:q[3]<0,alt:q[3]<0?0:q[3],f:0,cs:p.cs||null}))}
+function recPts(p){return (p&&p.hist||[]).map(q=>({t:q[2],lat:q[1],lon:q[0],g:q[3]<0,alt:q[3]<0?0:q[3],gs:q[4]??null,f:0,cs:p.cs||null}))}
 function recSave(hex){
   const x=ext.get(hex),p=planes.get(hex);if(!x||!x.hst||!p||!p.hist||p.hist.length<2)return;
   hMerge(x.hst,recPts(p));hWrite(hex,x.hst);
@@ -2112,7 +2116,9 @@ function splitLegs(pts,ap){
     const cnt={};for(const z of s)if(z.cs)cnt[z.cs]=(cnt[z.cs]||0)+1;
     const cs=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0]||'';
     const step=Math.max(1,Math.floor(s.length/500));
-    out.push({dep,arr,t0:a0.t,t1:live?now:a1.t,cs,km,maxAlt,live,coords:s.filter((z,k)=>k%step===0||k===s.length-1).map(z=>[z.lon,z.lat])});
+    const ps=Math.max(1,Math.floor(s.length/160));
+    out.push({dep,arr,t0:a0.t,t1:live?now:a1.t,cs,km,maxAlt,live,coords:s.filter((z,k)=>k%step===0||k===s.length-1).map(z=>[z.lon,z.lat]),
+      prof:s.filter((z,k)=>k%ps===0||k===s.length-1).map(z=>[z.t,z.g?0:(z.alt||0),z.gs])});
   });
   return out.reverse();
 }
@@ -2139,6 +2145,61 @@ function ageOf(v){
   return {y,txt:y<1?Math.max(1,Math.round(y*12))+' mois':(y<10?y.toFixed(1).replace('.',','):String(Math.round(y)))+' ans',year:d.getFullYear()};
 }
 const WAKE={A1:'Léger (< 7 t)',A2:'Petit (7–34 t)',A3:'Moyen (34–136 t)',A4:'Moyen (type B757)',A5:'Lourd (> 136 t)',A6:'Haute performance',A7:'Hélicoptère',B1:'Planeur',B2:'Ballon',B4:'ULM',B6:'Drone'};
+/* ---------- comme Flightradar24 : données techniques en direct ---------- */
+const SRC={adsb_icao:'ADS-B',adsb_icao_nt:'ADS-B',adsr_icao:'ADS-R',tisb_icao:'TIS-B',tisb_other:'TIS-B',tisb_trackfile:'TIS-B',adsc:'ADS-C (satellite)',mlat:'MLAT (triangulation)',mode_s:'Mode S',other:'Autre',adsb_other:'ADS-B'};
+const MODES={autopilot:'Pilote auto',vnav:'VNAV',lnav:'LNAV',althold:'Maintien altitude',approach:'Approche',tcas:'TCAS'};
+const cardinal=d=>['du nord','du nord-est',"de l'est",'du sud-est','du sud','du sud-ouest',"de l'ouest",'du nord-ouest'][Math.round(((d%360)+360)%360/45)%8];
+function techHTML(p){
+  const r=(k,v)=>v==null||v===''?'':`<div class="row"><span>${k}</span><b>${esc(v)}</b></div>`,n=v=>typeof v==='number'&&isFinite(v);
+  return r('Source des données',p.est?'Position estimée (hors couverture)':(SRC[p.src]||p.src||'ADS-B'))
+   +r('Altitude GPS',n(p.altG)?fmt(p.altG)+' ft · '+fmt(p.altG*.3048)+' m':'')
+   +r('Vitesse indiquée (IAS)',n(p.ias)?fmt(p.ias)+' kt':'')
+   +r('Vitesse vraie (TAS)',n(p.tas)?fmt(p.tas)+' kt · '+fmt(p.tas*1.852)+' km/h':'')
+   +r('Mach',n(p.mach)?p.mach.toFixed(3).replace('.',','):'')
+   +r('Vent',n(p.ws)&&n(p.wd)?`${fmt(p.ws)} kt (${fmt(p.ws*1.852)} km/h) venant ${cardinal(p.wd)} (${Math.round(p.wd)}°)`:'')
+   +r('Température extérieure',n(p.oat)?Math.round(p.oat)+' °C':'')
+   +r('Altitude sélectionnée',n(p.navAlt)?fmt(p.navAlt)+' ft (réglée par les pilotes)':'')
+   +r('Cap sélectionné',n(p.navHdg)?Math.round(p.navHdg)+'°':'')
+   +r('Modes actifs',Array.isArray(p.navModes)&&p.navModes.length?p.navModes.map(m=>MODES[m]||m).join(' · '):'')
+   +r('Inclinaison',n(p.roll)&&Math.abs(p.roll)>=1?Math.abs(Math.round(p.roll))+'° '+(p.roll>0?'à droite':'à gauche'):'')
+   +r('Calage altimétrique (QNH)',n(p.qnh)?Math.round(p.qnh)+' hPa':'')
+   +r('Position',n(p.clat??p.lat)?`${(p.clat??p.lat).toFixed(4)}, ${(p.clon??p.lon).toFixed(4)}`:'')
+   +r('Signal reçu',n(p.rssi)?p.rssi.toFixed(1).replace('.',',')+' dBFS':'');
+}
+/* profil d'altitude et de vitesse du vol (comme le graphique de Flightradar24) */
+function profSVG(prof){
+  if(!prof||prof.length<3)return '';
+  const W=320,H=110,t0=prof[0][0],t1=prof[prof.length-1][0],dt=Math.max(1,t1-t0);
+  const mA=Math.max(1000,...prof.map(q=>q[1]||0)),gsv=prof.map(q=>q[2]).filter(v=>v!=null),mS=Math.max(100,...gsv);
+  const X=t=>((t-t0)/dt*W).toFixed(1),YA=a=>(H-4-(a/mA)*(H-14)).toFixed(1),YS=v=>(H-4-(v/mS)*(H-14)).toFixed(1);
+  const alt=prof.map(q=>`${X(q[0])},${YA(q[1]||0)}`).join(' ');
+  const spd=prof.filter(q=>q[2]!=null).map(q=>`${X(q[0])},${YS(q[2])}`).join(' ');
+  return `<div class="sec"><h4>Profil du vol</h4><svg class="prof" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <polygon points="0,${H} ${alt} ${W},${H}" fill="rgba(63,208,255,.14)"/><polyline points="${alt}" fill="none" stroke="#3fd0ff" stroke-width="2"/>
+    ${spd?`<polyline points="${spd}" fill="none" stroke="#f5c542" stroke-width="1.5" stroke-dasharray="4 3"/>`:''}</svg>
+    <div class="leg2"><span><i style="background:#3fd0ff"></i>Altitude (max. ${fmt(mA)} ft)</span>${spd?`<span><i style="background:#f5c542"></i>Vitesse sol (max. ${fmt(mS)} kt)</span>`:''}<span>${hm(t0)} → ${hm(t1)}</span></div></div>`;
+}
+/* météo des aéroports (METAR, aviationweather.gov, gratuit) */
+const WX=new Map();
+function wxGet(icao){
+  if(!icao)return null;
+  if(!WX.has(icao)){WX.set(icao,undefined);
+    getAny(`https://aviationweather.gov/api/data/metar?ids=${encodeURIComponent(icao)}&format=json`)
+      .then(j=>WX.set(icao,Array.isArray(j)&&j[0]?j[0]:null)).catch(()=>WX.set(icao,null))
+      .finally(()=>{const x=sel&&ext.get(sel);if(x&&x.upd)x.upd()})}
+  return WX.get(icao);
+}
+const CAT={VFR:'Bonnes conditions (VFR)',MVFR:'Conditions moyennes (MVFR)',IFR:'Mauvaises conditions (IFR)',LIFR:'Très mauvaises conditions (LIFR)'};
+const WXW={RA:'pluie',SN:'neige',DZ:'bruine',FG:'brouillard',BR:'brume',TS:'orage',SH:'averses',GR:'grêle',HZ:'brume sèche',FZ:'verglaçant',BL:'chasse-neige',GS:'grésil'};
+function wxHTML(name,code,m){
+  if(m===undefined)return `<div class="row"><span>${esc(name)}</span><b><i class="sk"></i></b></div>`;
+  if(!m)return `<div class="row"><span>${esc(name)}</span><b>—</b></div>`;
+  const w=String(m.wxString||'').split(/\s+/).filter(Boolean).map(t=>Object.keys(WXW).filter(k=>t.includes(k)).map(k=>WXW[k]).join(' ')).filter(Boolean).join(', ');
+  const vis=m.visib==null?'':(String(m.visib).includes('+')||m.visib>=6?'> 10 km':fmt(parseFloat(m.visib)*1.609)+' km');
+  const wind=m.wspd==null?'':(m.wspd===0?'calme':`${fmt(m.wspd*1.852)} km/h${m.wdir&&m.wdir!=='VRB'?' '+cardinal(m.wdir):''}${m.wgst?', rafales '+fmt(m.wgst*1.852):''}`);
+  return `<div class="row"><span>${esc(name)} (${esc(code)})</span><b>${m.temp!=null?Math.round(m.temp)+' °C':''}${wind?' · '+wind:''}${vis?' · '+vis:''}${w?' · '+w:''}</b></div>
+    ${m.fltCat?`<p class="src" style="padding-top:0">${esc(CAT[m.fltCat]||m.fltCat)} · <span style="font-family:ui-monospace,monospace;font-size:11px">${esc(m.rawOb||'')}</span></p>`:''}`;
+}
 const row=(k,v,cls='')=>`<div class="row"><span>${k}</span><b class="${cls}">${v===undefined?'<i class="sk"></i>':esc(v||'—')}</b></div>`;
 const tile=(k,v,s='')=>`<div class="tl"><small>${k}</small><div>${v===undefined?'<i class="sk"></i>':esc(v||'—')}</div>${s?`<span>${esc(s)}</span>`:''}</div>`;
 
@@ -2194,6 +2255,9 @@ function renderPanel(p,m){
     </div>
     ${p.est?`<p class="note" style="color:#f5c542">Hors couverture des antennes depuis ${dur(Date.now()-p.est.t)} (océan ou zone sans récepteur) : position <b>estimée</b> ${p.est.dest?'sur la route vers '+esc(p.est.dn||'la destination'):'en ligne droite (destination inconnue)'}, à ${fmt(p.est.gs)} kt. Les données satellite (Aireon, Spire) sont payantes.</p>`:''}
     ${live?'<p class="note">Trait bleu sur la carte : la route suivie depuis le départ.</p>':trLoad?'<p class="note">Chargement de la route parcourue…</p>':''}
+    ${live?profSVG(live.prof):''}
+    <div class="sec"><h4>Données en direct</h4><div id="tech">${techHTML(p)}</div></div>
+    ${(o&&o.icao_code)||(d&&d.icao_code)?`<div class="sec"><h4>Météo aux aéroports</h4>${o&&o.icao_code?wxHTML('Départ',o.iata_code||o.icao_code,wxGet(o.icao_code)):''}${d&&d.icao_code?wxHTML('Arrivée',d.iata_code||d.icao_code,wxGet(d.icao_code)):''}</div>`:''}
     <div class="sec"><h4>Vol</h4>
       ${row('Indicatif',p.cs||'')}
       ${row('Numéro de vol',fr&&fr.callsign_iata||'')}
@@ -2260,6 +2324,7 @@ function renderPanel(p,m){
       body=`<div class="tiles">${tile('Vols',String(legs.length))}${tile('Temps de vol',dur(tot))}${tile('Distance',fmt(km)+' km')}</div>
       ${busy}${err}
       <div class="sec"><h4>Vols · ${days} jour${days>1?'s':''}${x.hFrom?' · depuis '+esc(dayLbl(x.hFrom).toLowerCase()):''}</h4>${list||'<p class="src">Aucun vol complet capté sur cette période.</p>'}</div>
+      <div id="legProf"></div>
       ${more}
       <p class="note">Touchez un vol pour voir sa trajectoire. « ? » = décollage ou atterrissage hors couverture des antennes. Heures locales. Les vols consultés sont enregistrés sur l'appareil (12 derniers avions, 35 jours max).</p>`;
     }
@@ -2283,6 +2348,7 @@ function renderPanel(p,m){
   pnl.querySelectorAll('.leg').forEach(b=>b.onclick=()=>{
     const l=legs[+b.dataset.i];if(!l)return;
     pnl.querySelectorAll('.leg').forEach(e=>e.classList.toggle('on',e===b));
+    {const g=$('#legProf');if(g)g.innerHTML=profSVG(l.prof)}
     map.getSource('hist').setData({type:'Feature',geometry:{type:'LineString',coordinates:l.coords}});
     const bb=l.coords.reduce((B,[x,y])=>[[Math.min(B[0][0],x),Math.min(B[0][1],y)],[Math.max(B[1][0],x),Math.max(B[1][1],y)]],[[180,90],[-180,-90]]);
     follow=false;actsState();
@@ -2305,6 +2371,7 @@ let lastLive=0;
 function liveStats(p,force){
   if(!$('#sv'))return;
   const now=Date.now();if(!force&&now-lastLive<250)return;lastLive=now;
+  {const t=$('#tech');if(t&&(force||now-(t._t||0)>2000)){t._t=now;t.innerHTML=techHTML(p)}}
   $('#sv').textContent=fmt(p.gs);$('#skm').textContent=fmt(p.gs*1.852)+' km/h';
   if(p.ground){$('#sa').textContent='Au sol';$('#sau').textContent='';$('#svs').textContent=''}
   else{$('#sa').textContent=fmt(p.alt);$('#sau').textContent='ft';
