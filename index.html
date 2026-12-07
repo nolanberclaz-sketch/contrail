@@ -129,6 +129,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .lt{text-align:right;flex:none}
 .lt b{font-size:14px;font-variant-numeric:tabular-nums}
 .src{margin:0;padding:4px 14px 14px;color:var(--mute);font-size:13px}
+.ext{display:block;width:100%;margin:0;padding:11px 14px;border:0;border-top:1px solid var(--line);background:none;color:var(--acc);font-size:14px;font-weight:600;text-align:left;text-decoration:none}
+.ext small{display:block;margin-top:2px;color:var(--mute);font-weight:400;font-size:12px}
+button.ext{border:1px solid var(--line);border-radius:14px;margin-top:10px}
 /* contrôles */
 #ctl{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:calc(env(safe-area-inset-bottom) + 24px);display:flex;flex-direction:column;gap:8px;z-index:5}
 #ctl button{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;font-weight:700;font-size:14px}
@@ -427,7 +430,7 @@ function attempt(S,R,args){
 }
 /* Les sources limitent une requête à un cercle de 250 milles nautiques.
    Quand la carte montre une zone plus grande, on la couvre avec plusieurs cercles. */
-const MAX_TILES=40,VERSION='5 déc. 16 h 30 — moins de requêtes vers adsb.lol';
+const MAX_TILES=40,VERSION='7 déc. 19 h — construction + historique 7 à 30 jours';
 let nTiles=1,pollTimer=null,wide=false;
 /* tous les cercles nécessaires pour couvrir la vue (sans limite) */
 function allCircles(){
@@ -1873,30 +1876,125 @@ function typeInfo(code){
   const eng=n&&ew?`${n} ${n>1?ew[1]:ew[0]}${name?' · '+name:''}`:(name||'');
   return {eng,wake:w?`${WTC[w]||w} (${w})`:'',kind:e==='T'&&/^(EC|AS|H1|A1[0-9]|S7|R[24]|B4)/.test(code)?'Hélicoptère':''};
 }
-async function loadHistory(hex,x){
-  const sub=hex.slice(-2),urls=[`https://adsb.lol/data/traces/${sub}/trace_full_${hex}.json`];
-  for(let k=1;k<=0;k++){
-    const d=new Date(Date.now()-k*864e5),z=n=>String(n).padStart(2,'0');
-    urls.push(`https://adsb.lol/globe_history/${d.getUTCFullYear()}/${z(d.getUTCMonth()+1)}/${z(d.getUTCDate())}/traces/${sub}/trace_full_${hex}.json`);
+/* ---------- historique de vol : trace du jour + jours précédents (globe_history d'adsb.lol), enregistré sur l'appareil ----------
+   localStorage 'contrail.h.<hex>' = {<jour UTC AAAA-MM-JJ>:{c:1 si jour complet, p:[[t s, lat×1e4, lon×1e4, alt ft (-1 sol, -9 inconnue), drapeaux, indicatif ou 0]…]}}
+   'contrail.hidx' = avions enregistrés, du plus récent au plus ancien (max HMAX). */
+const HMAX=12,HKEEP=35,HSTEP=7,HMAXD=30;
+const dKey=t=>new Date(t).toISOString().slice(0,10);
+function hRead(hex){try{return JSON.parse(localStorage.getItem('contrail.h.'+hex))||{}}catch(e){return {}}}
+function hWrite(hex,st){
+  const lim=dKey(Date.now()-HKEEP*864e5);for(const k in st)if(k<lim)delete st[k];
+  let idx=[];try{idx=JSON.parse(localStorage.getItem('contrail.hidx'))||[]}catch(e){}
+  idx=[hex,...idx.filter(h=>h!==hex)];
+  while(idx.length>HMAX){try{localStorage.removeItem('contrail.h.'+idx.pop())}catch(e){}}
+  for(let n=0;n<6;n++){
+    try{localStorage.setItem('contrail.h.'+hex,JSON.stringify(st));localStorage.setItem('contrail.hidx',JSON.stringify(idx));return}
+    catch(e){const old=idx.length>1?idx.pop():null;if(!old)return;try{localStorage.removeItem('contrail.h.'+old)}catch(e2){}}   // plein : on oublie l'avion le plus ancien
   }
-  const [res,ap]=await Promise.all([Promise.allSettled(urls.map(u=>getData(u,25000))),airportsDB()]);
-  let pts=[],info=null,days=0;
-  res.forEach((r,i)=>{
-    const j=r.status==='fulfilled'&&r.value;if(!j||!Array.isArray(j.trace))return;
-    if(!info)info=j;if(i>0)days++;
-    const T=j.timestamp;
-    for(const q of j.trace){
-      const d=q[8]&&typeof q[8]==='object'?q[8]:null;
-      pts.push({t:(T+q[0])*1000,lat:q[1],lon:q[2],g:q[3]==='ground',alt:typeof q[3]==='number'?q[3]:(q[3]==='ground'?0:null),f:q[6]||0,cs:d&&d.flight?d.flight.trim():null,cat:d&&d.category||null});
-    }
-  });
-  if(!info){x.tr=null;x.legs=[];return}
-  pts.sort((a,b)=>a.t-b.t);pts=pts.filter((q,i)=>!i||q.t!==pts[i-1].t);
-  x.tr={info,from:pts.length?pts[0].t:Date.now(),days};
-  x.wake=(pts.find(q=>q.cat)||{}).cat||null;
+}
+/* points readsb -> points de l'app */
+function tracePts(j){
+  const out=[],T=j.timestamp;
+  for(const q of j.trace){
+    const d=q[8]&&typeof q[8]==='object'?q[8]:null;
+    out.push({t:(T+q[0])*1000,lat:q[1],lon:q[2],g:q[3]==='ground',alt:typeof q[3]==='number'?q[3]:(q[3]==='ground'?0:null),f:q[6]||0,cs:d&&d.flight?d.flight.trim():null,cat:d&&d.category||null});
+  }
+  return out;
+}
+/* ajoute des points dans les jours enregistrés (un point toutes les ~40 s suffit, on garde les changements sol/vol et les débuts de vol) */
+function hMerge(st,pts,complete){
+  const by={};for(const q of pts)(by[dKey(q.t)]=by[dKey(q.t)]||[]).push(q);
+  for(const k in by){
+    const old=st[k]?hUnpack(st[k]):[],m=new Map();
+    for(const q of old)m.set(Math.round(q.t/1000),q);
+    for(const q of by[k])m.set(Math.round(q.t/1000),q);
+    const all=[...m.values()].sort((a,b)=>a.t-b.t),keep=[];let last=null;
+    all.forEach((q,i)=>{if(!last||q.t-last.t>=40e3||q.g!==last.g||(q.f&2)||i===all.length-1||(q.cs&&q.cs!==last.cs)){keep.push(q);last=q}});
+    let pc=null;
+    st[k]={c:(st[k]&&st[k].c)||complete===k?1:0,p:keep.map(q=>{const cs=q.cs&&q.cs!==pc?q.cs:0;if(q.cs)pc=q.cs;
+      return [Math.round(q.t/1000),Math.round(q.lat*1e4),Math.round(q.lon*1e4),q.g?-1:(q.alt==null?-9:Math.round(q.alt)),q.f&2,cs]})};
+  }
+}
+function hUnpack(d){
+  let cs=null;
+  return (d.p||[]).map(a=>{if(a[5])cs=a[5];return {t:a[0]*1000,lat:a[1]/1e4,lon:a[2]/1e4,g:a[3]===-1,alt:a[3]===-1?0:(a[3]===-9?null:a[3]),f:a[4],cs}});
+}
+function hRebuild(x,ap){
+  let pts=[];for(const k in x.hst)pts=pts.concat(hUnpack(x.hst[k]));
+  pts.sort((a,b)=>a.t-b.t);
   x.legs=splitLegs(pts,ap);
+  x.hFrom=pts.length?pts[0].t:null;
+}
+async function loadHistory(hex,x){
+  const ap=await airportsDB();
+  x.hst=hRead(hex);
+  let j=null;
+  try{j=await getData(`https://adsb.lol/data/traces/${hex.slice(-2)}/trace_full_${hex}.json`,25000)}catch(e){}
+  if(j&&Array.isArray(j.trace)){
+    const pts=tracePts(j);
+    x.tr={info:j};x.wake=(pts.find(q=>q.cat)||{}).cat||null;
+    hMerge(x.hst,pts);hWrite(hex,x.hst);
+  }else if(!Object.keys(x.hst).length){x.tr=null;x.legs=[];return}
+  else x.tr={info:{}};
+  hRebuild(x,ap);
   const live=x.legs.find(l=>l.live);
-  if(live&&sel===hex)trail=live.coords.slice();   // tout le vol en cours sur la carte
+  if(live&&sel===hex)trail=live.coords.slice();   // tout le vol en cours (depuis le décollage) sur la carte
+  if(tab==='hist')wantOlder(hex,HSTEP);
+}
+/* jours précédents : un fichier par jour, demandés un par un (3 s d'écart) pour ne pas se faire bloquer par adsb.lol ; jours complets gardés sur l'appareil */
+async function wantOlder(hex,n){
+  const x=ext.get(hex);if(!x||!x.hst||x.hBusy)return;
+  x.hWant=Math.min(HMAXD,Math.max(x.hWant||0,n));x.hBusy=true;x.hErr=null;
+  const ap=await airportsDB(),sub=hex.slice(-2),z=v=>String(v).padStart(2,'0');
+  let asked=0;
+  try{
+    for(let k=1;k<=x.hWant;k++){
+      if(sel!==hex)break;                           // avion fermé : on arrête, on reprendra plus tard
+      const day=new Date(Date.now()-k*864e5),key=dKey(day);
+      if(x.hst[key]&&x.hst[key].c)continue;         // déjà enregistré
+      x.hNow=k;x.upd&&x.upd();
+      if(asked++)await new Promise(r=>setTimeout(r,3000));
+      let j;
+      try{j=await getData(`https://adsb.lol/globe_history/${day.getUTCFullYear()}/${z(day.getUTCMonth()+1)}/${z(day.getUTCDate())}/traces/${sub}/trace_full_${hex}.json`,30000)}
+      catch(e){x.hErr=e;break}
+      const done=Date.now()>Date.parse(key+'T00:00:00Z')+864e5+4*3600e3;   // jour fini depuis 4 h : fichier complet
+      if(j&&Array.isArray(j.trace))hMerge(x.hst,tracePts(j),done?key:null);
+      else if(done)x.hst[key]={c:1,p:(x.hst[key]&&x.hst[key].p)||[]};      // pas de fichier = pas vu ce jour-là
+      hWrite(hex,x.hst);hRebuild(x,ap);x.upd&&x.upd();
+    }
+  }finally{x.hBusy=false;x.hNow=0;x.upd&&x.upd()}
+}
+/* usine d'assemblage final d'après le type OACI (et l'année pour le 787) ; plusieurs usines possibles = on le dit */
+function buildPlace(code,year){
+  const c=String(code||'').toUpperCase();if(!c)return '';
+  const T=[
+    [/^(A318|A319|A320|A321|A19N|A20N|A21N)$/,"Toulouse (France), Hambourg (Allemagne), Mobile (USA) ou Tianjin (Chine) selon l'avion",1],
+    [/^(A30|A31|A33|A34|A35|A38|A3ST|AT4|AT7|ATR)/,'Toulouse (France)'],
+    [/^BCS[13]$/,'Mirabel (Canada) ou Mobile (USA)',1],
+    [/^(B73|B37M|B38M|B39M|B3XM|B75)/,'Renton, près de Seattle (USA)'],
+    [/^B78X$/,'North Charleston (USA)'],
+    [/^B78/,year>=2021?'North Charleston (USA)':'Everett (USA) ou North Charleston (USA)',year>=2021?0:1],
+    [/^(B74|B76|B77)/,'Everett, près de Seattle (USA)'],
+    [/^(E1[3-9]|E7|E9|E2[0-9]|E35L|E45X|E50P|E55P)/,'São José dos Campos (Brésil)'],
+    [/^CRJ/,'Mirabel, près de Montréal (Canada)'],
+    [/^(DH8|DHC)/,'Toronto (Canada)'],
+    [/^(PC6|PC7|PC9|PC12|PC21|PC24)/,'Stans (Suisse)'],
+    [/^(MD8|MD9|MD11|DC9|DC10|B712)/,'Long Beach (USA)'],
+    [/^(F70|F100|F27|F50)/,'Amsterdam (Pays-Bas)'],
+    [/^(FA[5-8]X|F900|F2TH|FA10|FA20|FA50)/,'Mérignac, Bordeaux (France)'],
+    [/^(GLF|G280|GA[5-8]C)/,'Savannah (USA)'],
+    [/^(GLEX|GL5T|GL7T|GL8T)/,'Toronto (Canada)'],
+    [/^(CL30|CL35|CL60)/,'Montréal (Canada)'],
+    [/^(C25|C5|C6|C68A|C700|C750)/,'Wichita (USA)'],
+    [/^(SU95)/,'Komsomolsk-sur-l\'Amour (Russie)'],
+    [/^(C919|AJ27)/,'Shanghai (Chine)'],
+    [/^(EC35|EC45|H135|H145|BK17)/,'Donauwörth (Allemagne)'],
+    [/^(AS50|AS55|EC30|EC55|EC75|H125|H130|H160|AS65|EC25)/,'Marignane (France)'],
+    [/^A400/,'Séville (Espagne)'],
+    [/^(C130|C30J)/,'Marietta (USA)']
+  ];
+  for(const [re,t] of T)if(re.test(c))return t;
+  return '';
 }
 const hav=(a,b)=>distNm({lat:a.lat,lng:a.lon},{lat:b.lat,lng:b.lon})*1.852;
 function nearAp(ap,lat,lon,maxKm){
@@ -1986,6 +2084,7 @@ function renderPanel(p,m){
   const legs=x.legs||[],live=legs.find(l=>l.live);
   const age=ageOf(os.built)||ageOf(os.firstFlightDate)||ageOf(ti.year);
   const tinf=typeInfo(a.icao_type||os.typecode||p.type||ti.t),tyLoad=TY===null;
+  const bPlace=buildPlace(code,age&&age.year);
   p.live=live||null;
 
   /* route */
@@ -2036,19 +2135,23 @@ function renderPanel(p,m){
     </div>
     <div class="sec"><h4>Identité</h4>
       ${row('Immatriculation',reg)}
-      ${row('Numéro de série (MSN)',O('serialNumber'))}
-      ${row('Numéro de ligne',O('lineNumber'))}
       ${row('Code Mode S',p.hex.toUpperCase())}
       ${row('Modèle',type)}
       ${row('Code OACI',code)}
       ${row('Catégorie',x.wake||p.cat?WAKE[x.wake||p.cat]||x.wake||p.cat:(os.categoryDescription||(tinf&&tinf.wake?'Turbulence de sillage : '+tinf.wake:(tyLoad||osLoad?undefined:''))))}
       ${row('Moteurs',os.engines||(tinf&&tinf.eng)||(osLoad||tyLoad?undefined:''))}
     </div>
-    <div class="sec"><h4>Dates</h4>
-      ${row('Construction',osLoad&&!age?undefined:(fDate(os.built)||(ti.year?String(ti.year):'')))}
+    <div class="sec"><h4>Construction</h4>
+      ${row('Construit le',osLoad&&!age?undefined:(fDate(os.built)||(ti.year?'en '+ti.year:'')))}
+      ${row('Construit à',bPlace)}
+      ${row('Constructeur',a.manufacturer||os.manufacturerName||'')}
+      ${row('Numéro de série (MSN)',O('serialNumber'))}
+      ${row('Numéro de ligne',O('lineNumber'))}
       ${row('Premier vol',osLoad?undefined:(fDate(os.firstFlightDate)||''))}
+      ${row('Immatriculation actuelle',reg)}
       ${row('Immatriculé depuis',osLoad?undefined:(fDate(os.registered)||''))}
       ${os.regUntil?row('Immatriculé jusqu\'au',fDate(os.regUntil)):''}
+      ${reg&&reg!=='—'?`<a class="ext" href="https://www.google.com/search?q=${encodeURIComponent('site:airfleets.net '+reg)}" target="_blank" rel="noopener">Fiche Airfleets de ${esc(reg)}<small>Immatriculation d'essai, date de livraison, anciennes compagnies</small></a>`:''}
     </div>
     <div class="sec"><h4>Propriété</h4>
       ${row('Exploitant',op)}
@@ -2059,9 +2162,10 @@ function renderPanel(p,m){
     <p class="note">${x.osSrc==='db'?'Numéro de série, ligne et dates : base d\'avions OpenSky (copie mise à jour chaque mois).':x.osSrc==='api'?'Numéro de série, ligne et dates : OpenSky.':osLoad?'':'Cet avion n\'est pas dans la base OpenSky : pas de numéro de série ni de dates connus.'}${!os.engines&&tinf&&tinf.eng?' Moteurs : ceux du type '+esc(code)+' (peuvent varier selon l\'avion).':''}</p>`;
   }else{
     if(trLoad)body=`<div class="sec"><h4>Historique</h4><div class="row"><i class="sk"></i></div><div class="row"><i class="sk"></i></div><div class="row"><i class="sk"></i></div></div>`;
-    else if(!x.tr)body=`<div class="sec"><h4>Historique</h4><p class="src">Pas d'historique disponible pour cet avion (relais à mettre à jour ou avion hors couverture).</p></div>`;
+    else if(!x.tr)body=`<div class="sec"><h4>Historique</h4><p class="src">Pas d'historique disponible pour cet avion (adsb.lol ne répond pas ou avion hors couverture).</p></div>`;
     else{
       const tot=legs.reduce((s,l)=>s+l.t1-l.t0,0),km=legs.reduce((s,l)=>s+l.km,0);
+      const days=x.hFrom?Math.max(1,Math.ceil((Date.now()-x.hFrom)/864e5)):1;
       let list='',lastDay='';
       legs.forEach((l,i)=>{
         const dk=dayKey(l.t0);if(dk!==lastDay){lastDay=dk;list+=`<div class="day">${esc(dayLbl(l.t0))}</div>`}
@@ -2070,9 +2174,14 @@ function renderPanel(p,m){
           <small>${esc(apCity(l.dep))} → ${esc(l.live?'…':apCity(l.arr))}</small></div>
           <div class="lt"><b>${hm(l.t0)} – ${l.live?'…':hm(l.t1)}</b><small>${dur(l.t1-l.t0)}${l.cs?' · '+esc(l.cs):''} · ${fmt(l.km)} km</small></div></button>`;
       });
+      const busy=x.hBusy?`<p class="note">Chargement des jours précédents… (jour ${x.hNow||'…'} sur ${x.hWant})</p>`:'';
+      const err=!x.hBusy&&x.hErr?`<p class="note">adsb.lol n'a pas répondu pour les jours plus anciens (trop de demandes ?). Réessayez dans quelques minutes.</p>`:'';
+      const more=!x.hBusy&&(x.hWant||0)<HMAXD?`<button class="ext" id="hMore">Charger ${HSTEP} jours de plus<small>Jusqu'à ${HMAXD} jours en arrière · les jours déjà chargés restent enregistrés sur l'iPad</small></button>`:'';
       body=`<div class="tiles">${tile('Vols',String(legs.length))}${tile('Temps de vol',dur(tot))}${tile('Distance',fmt(km)+' km')}</div>
-      <div class="sec"><h4>Derniers vols · depuis ${esc(dayLbl(x.tr.from).toLowerCase())} ${hm(x.tr.from)}</h4>${list||'<p class="src">Aucun vol complet capté sur cette période.</p>'}</div>
-      <p class="note">Touchez un vol pour voir sa trajectoire. « ? » = décollage ou atterrissage hors couverture des antennes. Heures locales.</p>`;
+      ${busy}${err}
+      <div class="sec"><h4>Vols · ${days} jour${days>1?'s':''}${x.hFrom?' · depuis '+esc(dayLbl(x.hFrom).toLowerCase()):''}</h4>${list||'<p class="src">Aucun vol complet capté sur cette période.</p>'}</div>
+      ${more}
+      <p class="note">Touchez un vol pour voir sa trajectoire. « ? » = décollage ou atterrissage hors couverture des antennes. Heures locales. Les vols consultés sont enregistrés sur l'appareil (12 derniers avions, 35 jours max).</p>`;
     }
   }
 
@@ -2090,7 +2199,7 @@ function renderPanel(p,m){
   pnl.scrollTop=sc;
   pnl.classList.add('on');
   $('#px').onclick=close;
-  pnl.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;pnl.scrollTop=0;if(tab!=='vol')wantHistory(p.hex);renderPanel(planes.get(sel)||p,meta.get(p.hex))});
+  pnl.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;pnl.scrollTop=0;if(tab!=='vol')wantHistory(p.hex);if(tab==='hist')wantOlder(p.hex,HSTEP);renderPanel(planes.get(sel)||p,meta.get(p.hex))});
   pnl.querySelectorAll('.leg').forEach(b=>b.onclick=()=>{
     const l=legs[+b.dataset.i];if(!l)return;
     pnl.querySelectorAll('.leg').forEach(e=>e.classList.toggle('on',e===b));
@@ -2100,6 +2209,7 @@ function renderPanel(p,m){
     const wide=innerWidth>700;
     map.fitBounds(bb,{padding:wide?{top:90,bottom:60,left:420,right:80}:{top:80,bottom:innerHeight*.6,left:40,right:40},maxZoom:10,duration:900});
   });
+  {const hm_=$('#hMore');if(hm_)hm_.onclick=()=>{const x2=ext.get(p.hex);wantOlder(p.hex,((x2&&x2.hWant)||0)+HSTEP)}}
   $('#aM').onclick=()=>openModel({...p,type:p.type||code},op,type,reg);
   $('#aF').onclick=()=>{follow=!follow;if(follow&&map.getZoom()<10)map.zoomTo(10);actsState()};
   $('#a3').onclick=()=>set3d(!is3d);
