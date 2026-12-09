@@ -66,3 +66,7 @@ Nolan l'utilise sur iPad, ajouté à l'écran d'accueil. Interface en français,
 - Pont supérieur (sorte 0,1) : le shader jette la partie à l'intérieur du fuselage principal, sinon elle fait des murs dans la cabine en mode Visite.
 - **Version allégée** (`<modèle>_lo` : sans hublots, portes, train, volets, nacelle simple) utilisée sur la carte en dessous du zoom 10,5 (sauf l'avion sélectionné) : ~5–7 k sommets au lieu de 12–26 k.
 - Banc d'essai hors carte : extraire le bloc `P3D`, appeler `P3D.openViewer(canvas, {type, cs}, P3D.livery(...))` puis `cam(yaw, pit, dist, ty)` dans Chrome headless (swiftshader).
+
+## Tracé déjà parcouru (10 déc. 2026, 0 h)
+- Demande de Nolan : voir le tracé que l'avion a déjà fait. Le trait de l'avion sélectionné (`trail`, source `trail` avec `lineMetrics`) est maintenant **coloré selon l'altitude** (mêmes couleurs que les icônes, `ALT_STOPS` → `altCss`, `line-gradient` recalculé par `trailGradient` seulement quand un point s'ajoute) avec un liseré sombre (`trail-casing`). Les points du tracé portent l'altitude en 3e coordonnée (`[lon, lat, alt ft]`, aussi dans `legs[].coords`).
+- Ordre des sources : positions vues par l'app (immédiat) → trace adsb.lol après 2,5 s (vol en cours depuis le décollage) → **secours OpenSky** `api/tracks/all?icao24=<hex>&time=0` (`openskyTrack`, une seule fois par avion, relais publics autorisés) si adsb.lol ne donne pas de vol en cours. OpenSky refuse souvent (CORS / 522 sur le relais) : dans ce cas il reste ce que l'app a vu.
